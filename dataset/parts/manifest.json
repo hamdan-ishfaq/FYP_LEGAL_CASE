@@ -1,0 +1,42 @@
+{
+  "files": [
+    {
+      "target": "dataset/supreme_court.db",
+      "raw_bytes": 240128000,
+      "raw_sha256": "e6b855ca0f3b001884df0846389b3255902dd03f53b38cfa639494a6a14e7ffe",
+      "gz_bytes": 72770066,
+      "gz_sha256": "14e06d4a468052107ac4cf53b1a3662b6ce4af662d7578b0aa72b01b15fcc206",
+      "parts": [
+        {
+          "file": "supreme_court.db.gz.part_01",
+          "bytes": 39845888,
+          "sha256": "e65429a7aa3fe867b518bbdb8115c4de585f3d53662dfef131810fa72dbed25b"
+        },
+        {
+          "file": "supreme_court.db.gz.part_02",
+          "bytes": 32924178,
+          "sha256": "a8229eba34eea76d7ed9d4f522a05a31b6f780324a041952c3b18d0edf7d306b"
+        }
+      ]
+    },
+    {
+      "target": "dataset/supreme_court_cases.csv",
+      "raw_bytes": 214505607,
+      "raw_sha256": "dbf70a2f03ee1c533c61ca128386ed8a1896466207d800e521c1fe2d30f5fcb4",
+      "gz_bytes": 60060020,
+      "gz_sha256": "7c6c72c40a11ff1ed8a6f252659db1aa4c94f3bf7027694dc41246d80bee1ca1",
+      "parts": [
+        {
+          "file": "supreme_court_cases.csv.gz.part_01",
+          "bytes": 39845888,
+          "sha256": "e9bd9fd4409ac49c95d24317661cfa0a19e595c4dbd408c8641d56685d397ea9"
+        },
+        {
+          "file": "supreme_court_cases.csv.gz.part_02",
+          "bytes": 20214132,
+          "sha256": "b1be81a7adfd073b720f6f918fed94a13acb36dc853298099b0a99b927a3db6e"
+        }
+      ]
+    }
+  ]
+}

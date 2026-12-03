@@ -1,0 +1,125 @@
+================================================================================
+PAKISTANI LEGAL CITATION EXTRACTION REPORT
+================================================================================
+Generated:                  Offline Execution (Zero Network Calls)
+Input Dataset:              fst_cases.csv
+Total Judgments Processed:  2,278
+Judgments With 0 References:1,277
+Total References Found:     4,895
+Distinct Cited Entities:    2,525
+Excluded (Shariat Court):   67
+References w/ Unknown Court:1,598
+
+================================================================================
+TEN SAMPLE EXTRACTED REFERENCES FOR MANUAL AUDIT
+================================================================================
+
+Sample #1:
+  Citing Judgment ID: (K.L.R 2005 Labour & Service Cases 40)
+  Cited Key:          2001 PLC 489
+  Raw Citation:       2001 PLC 489
+  Normalised Citation:2001 PLC 489
+  Case Name:          
+  Court:              Unknown (Unknown Flag: true)
+  Year:               2001
+  Mentions in Case:   1 | Confidence: medium
+  Context Snippet:    "Also, the order is not liable to be sustained, in support of his contentions, he has placed reliance on 2001 PLC 489 , PLD 1994 222, 1997 TD (Service) 346, 2002 PLC (CS) 391 , PLJ 2002 (SC) 1059 and PLJ 1997 (SC) 1393."
+
+Sample #2:
+  Citing Judgment ID: (K.L.R 2005 Labour & Service Cases 40)
+  Cited Key:          2002 PLC(CS) 391
+  Raw Citation:       2002 PLC (CS) 391
+  Normalised Citation:2002 PLC(CS) 391
+  Case Name:          
+  Court:              Unknown (Unknown Flag: true)
+  Year:               2002
+  Mentions in Case:   1 | Confidence: medium
+  Context Snippet:    "Also, the order is not liable to be sustained, in support of his contentions, he has placed reliance on 2001 PLC 489 , PLD 1994 222, 1997 TD (Service) 346, 2002 PLC (CS) 391 , PLJ 2002 (SC) 1059 and PLJ 1997 (SC) 1393."
+
+Sample #3:
+  Citing Judgment ID: (K.L.R 2005 Labour & Service Cases 59)
+  Cited Key:          1984 PLC(CS) 659
+  Raw Citation:       1984 PLC (CS) 659
+  Normalised Citation:1984 PLC(CS) 659
+  Case Name:          
+  Court:              Unknown (Unknown Flag: true)
+  Year:               1984
+  Mentions in Case:   1 | Confidence: medium
+  Context Snippet:    "On this point, he has placed reliance on 1984 PLC (CS) 659 and 1992 PLC (CS) 952."
+
+Sample #4:
+  Citing Judgment ID: (K.L.R 2005 Labour & Service Cases 59)
+  Cited Key:          1992 PLC(CS) 952
+  Raw Citation:       1992 PLC (CS) 952
+  Normalised Citation:1992 PLC(CS) 952
+  Case Name:          
+  Court:              Unknown (Unknown Flag: true)
+  Year:               1992
+  Mentions in Case:   1 | Confidence: medium
+  Context Snippet:    "On this point, he has placed reliance on 1984 PLC (CS) 659 and 1992 PLC (CS) 952."
+
+Sample #5:
+  Citing Judgment ID: (K.L.R 2005 Labour & Service Cases 59)
+  Cited Key:          AIR 1970 SC 1789
+  Raw Citation:       AIR 1970 SC 1789
+  Normalised Citation:AIR 1970 SC 1789
+  Case Name:          
+  Court:              Supreme Court (Unknown Flag: false)
+  Year:               1970
+  Mentions in Case:   1 | Confidence: medium
+  Context Snippet:    "nded that past conduct of the appellant is also to be seen and merely by leveling allegations against superiors, the appellant could not have been able to get himself exonerated of the charge, in support of his contentions, he has placed reliance on AIR 1970 SC 1789."
+
+Sample #6:
+  Citing Judgment ID: (K.L.R 2005 Labour & Service Cases 59)
+  Cited Key:          PLD 1967 SC 62
+  Raw Citation:       PLD 1967 SC 62
+  Normalised Citation:PLD 1967 SC 62
+  Case Name:          
+  Court:              Supreme Court (Unknown Flag: false)
+  Year:               1967
+  Mentions in Case:   1 | Confidence: high
+  Context Snippet:    "He has contended that rule 6(3) of the E&D Rules was followed and it was not necessary to afford personal hearing at every stage as has been held in PLD 1967 SC 62."
+
+Sample #7:
+  Citing Judgment ID: (K.L.R. 2005 Labour & Service Cases 102)
+  Cited Key:          PLD 1990 SQ 666
+  Raw Citation:       PLD 1990 SQ 666
+  Normalised Citation:PLD 1990 SQ 666
+  Case Name:          
+  Court:              Unknown (Unknown Flag: true)
+  Year:               1990
+  Mentions in Case:   1 | Confidence: high
+  Context Snippet:    "in PLD 1990 SQ 666 it is held that "Fundamental Rule 18 is not ultra vires of the Civil Servants Act, 1973, it is continued as a statutory rule on the strength of Section 22 of Civil Servant Act and no procedural requirement exists for giving effect to it-Remedy lies"
+
+Sample #8:
+  Citing Judgment ID: (K.L.R. 2005 Labour & Service Cases 139)
+  Cited Key:          PLD 1995 SC 701
+  Raw Citation:       PLD 1995 S.C 701
+  Normalised Citation:PLD 1995 SC 701
+  Case Name:          
+  Court:              Supreme Court (Unknown Flag: false)
+  Year:               1995
+  Mentions in Case:   2 | Confidence: high
+  Context Snippet:    "The contention of the appellants is that this criteria has been fixed by the respondents in violation of principle of law laid down in PLD 1995 S.C 701 ."
+
+Sample #9:
+  Citing Judgment ID: (K.L.R. 2005 Labour & Service Cases 149)
+  Cited Key:          1989 SCMR 1224
+  Raw Citation:       1989 SCMR 1224
+  Normalised Citation:1989 SCMR 1224
+  Case Name:          
+  Court:              Supreme Court (Unknown Flag: false)
+  Year:               1989
+  Mentions in Case:   1 | Confidence: high
+  Context Snippet:    "This is supported by authorities reported in 1989 SCMR 1224 , 2002 PLC (CS) 738 and PLJ 2004 Tr."
+
+Sample #10:
+  Citing Judgment ID: (K.L.R. 2005 Labour & Service Cases 149)
+  Cited Key:          2002 PLC(CS) 738
+  Raw Citation:       2002 PLC (CS) 738
+  Normalised Citation:2002 PLC(CS) 738
+  Case Name:          
+  Court:              Unknown (Unknown Flag: true)
+  Year:               2002
+  Mentions in Case:   1 | Confidence: medium
+  Context Snippet:    "This is supported by authorities reported in 1989 SCMR 1224 , 2002 PLC (CS) 738 and PLJ 2004 Tr."

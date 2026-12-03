@@ -1,0 +1,99 @@
+{
+  "datasets": {
+    "fst_cases": {
+      "description": "Federal Service Tribunal (FST) judgments",
+      "source_csv": "dataset/fst_cases.csv",
+      "total_records": 2278,
+      "files": [
+        {
+          "file": "dataset/json/fst_cases.json",
+          "records": 2278,
+          "bytes": 26312154
+        }
+      ]
+    },
+    "referred_cases": {
+      "description": "Referred external precedent cases linked to FST",
+      "source_csv": "dataset/referred_cases.csv",
+      "total_records": 1909,
+      "files": [
+        {
+          "file": "dataset/json/referred_cases_part_01.json",
+          "records": 1607,
+          "bytes": 35556113
+        },
+        {
+          "file": "dataset/json/referred_cases_part_02.json",
+          "records": 302,
+          "bytes": 6679465
+        }
+      ]
+    },
+    "supreme_court_cases": {
+      "description": "Supreme Court of Pakistan judgments",
+      "source_csv": "dataset/supreme_court_cases.csv",
+      "total_records": 20044,
+      "files": [
+        {
+          "file": "dataset/json/supreme_court_cases_part_01.json",
+          "records": 3019,
+          "bytes": 35648063
+        },
+        {
+          "file": "dataset/json/supreme_court_cases_part_02.json",
+          "records": 2733,
+          "bytes": 35647899
+        },
+        {
+          "file": "dataset/json/supreme_court_cases_part_03.json",
+          "records": 2978,
+          "bytes": 35647466
+        },
+        {
+          "file": "dataset/json/supreme_court_cases_part_04.json",
+          "records": 3719,
+          "bytes": 35647908
+        },
+        {
+          "file": "dataset/json/supreme_court_cases_part_05.json",
+          "records": 3989,
+          "bytes": 35644900
+        },
+        {
+          "file": "dataset/json/supreme_court_cases_part_06.json",
+          "records": 3131,
+          "bytes": 35644883
+        },
+        {
+          "file": "dataset/json/supreme_court_cases_part_07.json",
+          "records": 475,
+          "bytes": 4024529
+        }
+      ]
+    },
+    "extraction_referred_cases": {
+      "description": "Offline regex citation extraction edges from FST",
+      "source_csv": "output/referred_cases.csv",
+      "total_records": 4895,
+      "files": [
+        {
+          "file": "dataset/json/extraction_referred_cases.json",
+          "records": 4895,
+          "bytes": 2640084
+        }
+      ]
+    },
+    "extraction_unique_referred_cases": {
+      "description": "Deduplicated cited entities from FST extraction",
+      "source_csv": "output/unique_referred_cases.csv",
+      "total_records": 2525,
+      "files": [
+        {
+          "file": "dataset/json/extraction_unique_referred_cases.json",
+          "records": 2525,
+          "bytes": 673187
+        }
+      ]
+    }
+  }
+}
