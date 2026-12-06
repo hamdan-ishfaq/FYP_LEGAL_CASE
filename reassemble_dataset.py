@@ -60,7 +60,8 @@ def reassemble_parts(force=False, verify_only=False):
 
         if target.exists() and not force:
             if sha256_file(target) == entry["raw_sha256"]:
-                print("  Target already exists with matching SHA-256 (skipping; pass --force to overwrite).")
+                print("  Target already exists with matching SHA-256 "
+                      "(skipping; pass --force to overwrite).")
                 continue
 
         gz_tmp = PARTS_DIR / f".{target.name}.gz.reassemble"
@@ -104,15 +105,20 @@ def merge_json_chunks(force=False):
         all_rows = []
         for fp in files:
             all_rows.extend(json.loads(fp.read_text(encoding="utf-8")))
-        merged_out.write_text(json.dumps(all_rows, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        print(f"[JSON Merge] Merged {len(files)} chunks ({len(all_rows):,} records) -> {merged_out.name}")
+        merged_out.write_text(
+            json.dumps(all_rows, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+        )
+        print(f"[JSON Merge] Merged {len(files)} chunks "
+              f"({len(all_rows):,} records) -> {merged_out.name}")
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description="Reassemble split dataset files from dataset/parts/.")
     p.add_argument("--force", action="store_true", help="Overwrite existing reassembled files.")
-    p.add_argument("--verify-only", action="store_true", help="Only verify chunk SHA-256 checksums.")
-    p.add_argument("--merge-json", action="store_true", help="Also merge chunked JSON files into monolithic .json files.")
+    p.add_argument("--verify-only", action="store_true",
+                   help="Only verify chunk SHA-256 checksums.")
+    p.add_argument("--merge-json", action="store_true",
+                   help="Also merge chunked JSON files into monolithic .json files.")
     args = p.parse_args()
 
     reassemble_parts(force=args.force, verify_only=args.verify_only)
