@@ -538,8 +538,11 @@ def load_cases(sources: tuple[str, ...] = SOURCE_NAMES,
     for source in CASE_SOURCES:
         if source.name not in sources:
             continue
+        extra = _headnotes() if source.name == "fst" else {}
         for row in read_rows(source):
             report.rows[source.name] += 1
+            if extra:
+                _fill_headnote(row, extra.get(_int(row["site_id"])), source.name, report)
             j = normalize(row, source, report)
             if j is None:
                 continue
@@ -550,6 +553,25 @@ def load_cases(sources: tuple[str, ...] = SOURCE_NAMES,
             judgments.append(j)
             report.kept[source.name] += 1
     return judgments
+
+
+_EMPTY = ("", "[]", "{}", "null")
+
+
+def _headnotes() -> dict[int, dict]:
+    from .headnotes import load  # imported here: headnotes.py imports this module
+    return load()
+
+
+def _fill_headnote(row: dict, note: dict | None, source: str, report: IngestReport) -> None:
+    """Fill the fields that ``fst.db`` leaves empty from the page's headnote
+    (dataset/fst_headnotes.db). A value already in the row is never replaced."""
+    if not note:
+        return
+    for name, value in note.items():
+        if value and str(row.get(name) or "").strip() in _EMPTY:
+            row[name] = value
+            report.fix(source, f"{name} filled in from the saved page's headnote")
 
 
 def referred_links(report: IngestReport | None = None) -> list[tuple[int, int]]:

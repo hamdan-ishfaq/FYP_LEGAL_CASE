@@ -61,7 +61,12 @@ QWEN3_QUERY_PREFIX = ("Instruct: Given a legal question from a Pakistani service
                       "answer it\nQuery:")
 
 # Part of the cache name: bump when what is embedded changes
-EMBED_SCHEME = "ctx1"
+EMBED_SCHEME = "ctx2"
+# Longest text sent for one chunk. Badly scanned judgments run to under 2 characters
+# per token (one 21.6k-character chunk was 13.5k tokens), and the server refuses
+# anything over its 8k-token slot. 8,000 characters stays under that; it cuts 0.1%
+# of chunks, and only what is embedded, not the stored text.
+EMBED_CHARS = 8000
 
 
 def embedding_text(corpus: Corpus, chunk: dict) -> str:
@@ -70,11 +75,12 @@ def embedding_text(corpus: Corpus, chunk: dict) -> str:
     (statute chunks already start with their act and unit). The stored text,
     which is what the model reads, is unchanged."""
     if chunk["kind"] != "judgment":
-        return chunk["text"]
+        return chunk["text"][:EMBED_CHARS]
     j = corpus.judgment(chunk["source_id"])
     if not j:
-        return chunk["text"]
-    return f"{j['title']}. Subject: {', '.join(j['keywords'])}.\n\n{chunk['text']}"
+        return chunk["text"][:EMBED_CHARS]
+    head = f"{j['title']}. Subject: {', '.join(j['keywords'])}.\n\n"
+    return (head + chunk["text"])[:EMBED_CHARS]
 
 
 class VectorIndex:

@@ -194,3 +194,16 @@ def test_restore_refuses_a_corrupt_part(tmp_path):
     with pytest.raises(SourceError, match="checksum"):
         restore_from_parts(target, manifest)
     assert not target.exists()
+
+
+def test_headnote_fills_only_empty_fields():
+    report = IngestReport()
+    r = row(summary="Entered by hand.", keywords="", authored_by=None)
+    note = {"summary": "From the page.", "keywords": "dismissal, natural justice",
+            "authored_by": "Asim Akram", "laws_json": None}
+    cases._fill_headnote(r, note, "fst", report)
+    assert r["summary"] == "Entered by hand."  # an existing value is never replaced
+    assert r["keywords"] == "dismissal, natural justice" and r["authored_by"] == "Asim Akram"
+    assert r["laws_json"] is None  # nothing to fill it with
+    assert sum(report.fixed["fst"].values()) == 2
+    cases._fill_headnote(r, None, "fst", report)  # a case with no saved page changes nothing

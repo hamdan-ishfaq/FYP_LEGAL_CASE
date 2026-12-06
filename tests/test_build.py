@@ -44,8 +44,9 @@ def test_corpus_contents(corpus):
     assert q("SELECT COUNT(*) FROM judgments") == expected
     assert dict(con.execute("SELECT source, COUNT(*) FROM judgments GROUP BY source")) == \
         dict(report.kept)
-    # the 28 fully enriched FST judgments are all there with their questions
-    assert q("SELECT COUNT(*) FROM judgments WHERE source='fst' AND questions <> '[]'") == 28
+    # the 28 hand-entered FST judgments keep their questions, and the saved pages'
+    # headnotes add many more
+    assert q("SELECT COUNT(*) FROM judgments WHERE source='fst' AND questions <> '[]'") >= 28
     assert q("SELECT COUNT(*) FROM statute_units WHERE id='CONST-1973:art-10A'") == 1
     assert q("SELECT COUNT(*) FROM statute_units WHERE act_id='CONST-1973' AND omitted=1") > 0
     # every edge starts at a node that exists
