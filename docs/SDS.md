@@ -50,8 +50,8 @@ Requirements are in the [SRS](SRS.md). Design choices and the options compared a
 
 | Package | Responsibility | Status |
 |---|---|---|
-| `dataset/` | Scraping, enrichment, `clean_dataset.py` (gate from raw scrape to clean data) | Built |
-| `fstlegal/corpus/` | Parsing judgments, Constitution and statutes; law and citation normalization; chunking; building `corpus.db` | Built |
+| `dataset/` | Scraping and enrichment; the FST, referred-case and Supreme Court databases | Built |
+| `fstlegal/corpus/` | Ingesting the case databases (`cases.py`, the gate from scraped data to clean records); parsing the Constitution and statutes; law and citation normalization; chunking; building `corpus.db` | Built |
 | `fstlegal/retrieval/` | Corpus access, BM25, embeddings, graph, rank fusion (`Retriever`) | Built |
 | `fstlegal/llm/` | Client for `llama-server` with call logging | Built |
 | `fstlegal/pipeline/` | Baseline pipeline (Phase 4); router and RLM orchestrator (Phase 5) | Baseline built |
@@ -67,19 +67,46 @@ Requirements are in the [SRS](SRS.md). Design choices and the options compared a
 ### 2.1 Ingestion pipeline
 
 ```
-scraped HTML ──parse_case_html.py──▶ fst.db ──export──▶ CSV ──clean_dataset.py──▶ fst_cases_clean.csv
-                                                                                     │
-data/sources/*.pdf ──constitution.py / statutes.py──┐                                │
-                                                    ▼                                ▼
-                                          fstlegal.corpus.build ──▶ corpus.db + quality_report.md
+dataset/fst.db ─────────────┐
+dataset/referred_cases.db ──┼──corpus/cases.py──▶ clean Judgment records ──┐
+dataset/parts/*.gz.part_* ──┘  (restores supreme_court.db,                 │
+                                checks, normalizes, deduplicates)          ▼
+data/sources/*.pdf ──constitution.py / statutes.py / estacode.py──▶ fstlegal.corpus.build
+                                                                           │
+                                                   corpus.db + quality_report.md
 ```
 
-Re-ingesting the full scrape is the same two commands:
+`python -m fstlegal.corpus.build` is the only command; `--sources` builds from
+a subset of `fst`, `referred`, `sc`.
 
-```
-python dataset/clean_dataset.py --src <export.csv>
-python -m fstlegal.corpus.build
-```
+**Checks in `cases.py`.** The three databases share most columns but not all
+(only the referred and Supreme Court ones have `authored_by` and
+`cited_by_json`). Each source has one SQL query that returns the same columns,
+and a database without them stops the build with the source named. Then every
+record is checked the same way:
+
+| Problem | Handling |
+|---|---|
+| No site ID (catalog-only record), no text, text under 200 characters, no citation | Record dropped |
+| Site ID already loaded from another source | Record dropped; first source in `CASE_SOURCES` wins |
+| JSON field that is not a list, list entries that are not objects | Read as empty / entry skipped |
+| HTML tags or entities in the text | Removed |
+| Bench entries that are titles or OCR fragments ("C. J.", "Actg.", "lJ .") | Dropped; "A and B" split |
+| No bench | Author from the record, or from the judgment's opening line ("X, CHAIRMAN. ---") |
+| No law list | Provisions named in the text (`laws.mentions`), edges marked `full_text` |
+| Outcome missing or unreadable | Read from an explicit disposal in the last sentences, marked `text`; otherwise `unknown` |
+| Dates in several formats | ISO date, or empty; "decided on ..." in the appeal number is used when the date field is empty |
+
+Every drop and repair is counted per source and appended to
+`quality_report.md`, so the report states what the corpus is missing.
+
+**Law references across jurisdictions.** The referred and Supreme Court
+judgments cite provincial acts with the same names as federal ones (Punjab
+Civil Servants Act, 1974; Sindh Service Tribunals Act, 1973) and older
+constitutions (1956, 1962, Interim 1972). `laws.resolve_act` rules out a federal
+act when a province is named next to it, and any act when the year next to its
+name differs from its own, so these become their own act nodes instead of links
+to the federal text.
 
 ### 2.2 `corpus.db` schema (implemented)
 
@@ -88,13 +115,13 @@ python -m fstlegal.corpus.build
 | `acts` | `id` (e.g. `CSA-1973`) | Title, unit kind, whether text is ingested, edition, notification that made it, the rules that replaced it and the date (D-008) |
 | `amendments` | — | Per unit (or per act when the footnote marker was lost): kind, instrument, date made, date effective, year, footnote text (D-008) |
 | `statute_units` | `id` (e.g. `CSA-1973:s-13`) | Act, number, title, Part, Chapter, text, footnotes (JSON), omitted flag |
-| `judgments` | `id` = `J-<site_id>` | Parties, year, date, appeal number, bench, outcome, summary, questions, keywords, operative order, truncated flag, source URL, full text |
+| `judgments` | `id` = `J-<site_id>` | Parties, year, date, appeal number, bench, outcome, summary, questions, keywords, operative order, truncated flag, source URL, full text; court; source collection (`fst`, `referred`, `sc`); author; where the law references and the outcome came from |
 | `citations` | (`key`, `judgment_id`) | Every reported citation of a judgment and its normalized key |
 | `chunks` | `id` (e.g. `J-237298#p4-6`, `CONST-1973:art-199#2`) | Retrieval units with paragraph range |
 | `chunks_fts` | — | FTS5 index over chunk text (BM25) |
 | `edges` | (`src`, `rel`, `dst`) | Graph edges with `source_field` (provenance) and detail |
 | `unresolved_refs` | — | Law references that could not be mapped |
-| `meta` | `key` | `content_hash` |
+| `meta` | `key` | `content_hash`, `case_sources` |
 
 ### 2.3 Identifiers
 
@@ -242,7 +269,7 @@ Versions are pinned in `config/runtime.toml` (llama.cpp build tag, model reposit
 
 | Component | Requirements |
 |---|---|
-| `clean_dataset.py`, `corpus/judgments.py` | FR-1, FR-2, FR-3, FR-4 |
+| `corpus/cases.py`, `corpus/judgments.py` | FR-1, FR-2, FR-3, FR-4 |
 | `corpus/constitution.py`, `corpus/statutes.py` | FR-5 |
 | `corpus/laws.py`, `corpus/citations.py` | FR-6 |
 | `corpus/build.py` | FR-7, FR-8, FR-9 |

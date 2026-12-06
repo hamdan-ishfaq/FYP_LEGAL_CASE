@@ -24,18 +24,29 @@ pip install -e ".[dev]"
 ## Pipeline
 
 ```
-# 1. clean the scraped dataset (keeps fully enriched judgments, reports what is dropped)
-python dataset/clean_dataset.py --src dataset/fst_cases_v4.csv
+# 1. (optional) check the case databases without building: what is kept, dropped and repaired
+python -m fstlegal.corpus.cases
 
-# 2. build the corpus: judgments, Constitution, statutes, chunks, graph links, FTS index
+# 2. build the corpus: judgments from all three collections, Constitution, statutes,
+#    chunks, graph links, FTS index (about 40 s and 1 GB of memory)
 python -m fstlegal.corpus.build          # writes data/build/corpus.db and quality_report.md
+python -m fstlegal.corpus.build --sources fst,referred   # a subset
 
-# 3. evaluate retrieval (leave-one-out)
+# 3. evaluate retrieval (leave-one-out over the enriched FST judgments)
 python -m fstlegal.eval.retrieval_eval --modes bm25 bm25+graph
 
 # 4. answer a question with the baseline pipeline (needs llama-server on :8080)
 python -m fstlegal.pipeline.baseline "Can a civil servant be dismissed without a regular inquiry?"
 ```
+
+The build reads the three case databases directly (`dataset/fst.db`,
+`dataset/referred_cases.db`, `dataset/supreme_court.db`). The Supreme Court
+database is kept in git as split parts and is restored, with its checksums
+checked, the first time it is needed. Every record goes through the same checks
+in `fstlegal/corpus/cases.py`; anything dropped or repaired is counted by reason
+at the end of `quality_report.md`. Fields filled in from the judgment text
+(author, law references, outcome) are marked as such in the `judgments` table
+(`law_source`, `outcome_source`) and on graph edges (`source_field`).
 
 Model runtime: `python scripts/fetch_runtime.py` downloads the pinned llama.cpp build and model files listed in `config/runtime.toml` into `runtime/`.
 
@@ -51,9 +62,9 @@ pytest -m model            # integration tests against a running llama-server
 
 | Path | Purpose |
 |---|---|
-| `dataset/` | Scraping and enrichment scripts, `fst.db`, the clean dataset |
+| `dataset/` | Scraping and enrichment scripts and the three case databases |
 | `data/sources/` | Official statute and Constitution texts, with editions in its README |
-| `fstlegal/corpus/` | Parsing, normalization, chunking, corpus build |
+| `fstlegal/corpus/` | Case ingestion (`cases.py`), statute parsing, normalization, chunking, corpus build |
 | `fstlegal/retrieval/` | BM25, embeddings, knowledge graph, rank fusion |
 | `fstlegal/llm/` | Client for the local model server |
 | `fstlegal/pipeline/` | Baseline pipeline (RLM pipeline to follow) |
@@ -74,6 +85,6 @@ Raw HTML snapshots are in `dataset/snapshots/`, `dataset/referred_snapshots/` an
 
 1. Copy the HTML of case pages from pakistancaselaw.com into a text file.
 2. `python dataset/parse_case_html.py <file>` to parse it into `dataset/fst.db`.
-3. `python dataset/export_csv.py`, then run the pipeline above.
+3. Run the pipeline above; the build reads `dataset/fst.db` directly.
 
 `fst.db` is binary and git can't merge it. Keep scraped pages in your own text files, commit those, and rebuild the database from them.

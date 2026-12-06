@@ -157,7 +157,7 @@ Phases 2 and 3 can run in parallel. Phases 7 and 8 can run in parallel once Phas
 **Goal:** A clean, versioned `corpus.db` holding every usable FST judgment and the full text of the governing statutes, with consistent identifiers that the graph can rely on.
 
 **1A. Judgments**
-- 1.1 Keep `dataset/clean_dataset.py` as the gate from raw scrape to clean data. Extend its checks as the dataset grows: required fields, valid JSON, outcome mapping, ISO dates.
+- 1.1 `fstlegal/corpus/cases.py` is the gate from the scraped databases to clean records: required fields, valid JSON, outcome mapping, ISO dates, judge names, deduplication across collections, with every drop and repair counted.
 - 1.2 Detect truncated judgments automatically: text that ends mid-sentence or ends on the cited-cases list without an operative order. Keep `text_truncated` cases in the graph but exclude them from outcome statistics and outcome-based reasoning.
 - 1.3 Deduplicate by `site_id`: one judgment reported in two reporters appears as two citation rows. Model this as one judgment node with several citations.
 - 1.4 Scale the scrape and enrichment from 28 to about 2,000 judgments using the existing `parse_case_html.py` workflow. Track enrichment coverage per year.
@@ -466,7 +466,7 @@ Phases 2 and 3 can run in parallel. Phases 7 and 8 can run in parallel once Phas
 | Phase | Status | Evidence |
 |---|---|---|
 | 0 Foundation | Done | Repository, tests (122), ruff, DECISIONS.md |
-| 1 Corpus | Done for the sample: 28 judgments, 9 statutes | `corpus_quality.md` |
+| 1 Corpus | Done: 24,113 judgments from FST (2,176), referred cases (1,907) and the Supreme Court (20,030); 9 statutes with text | `corpus_quality.md` |
 | 2 Graph and retrieval | Done; BM25 + graph is the best mode (recall@10 0.533) | `retrieval_baseline.md` |
 | 3 Model serving | Done on one laptop: Qwen3-8B Q4_K_M, fully on the GPU | `scripts/serve.py`, D-002 |
 | 4 Baseline pipeline | Done and verified against the LLM alone, on short questions and long case files | `rlm_vs_baseline.md` |

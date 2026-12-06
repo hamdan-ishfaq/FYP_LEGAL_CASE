@@ -32,9 +32,9 @@ Status: **Pass** (automated and passing), **Planned** (designed, phase not built
 | ID | Requirement | Test | Automated in | Status |
 |---|---|---|---|---|
 | TC-01 | FR-1 | Unknown outcome wording is labelled, not fatal; outcomes map to fixed labels | `test_outcomes.py::test_normalize_outcome` | Pass |
-| TC-02 | FR-2 | Each judgment appears once after grouping by site ID | `test_judgments.py::test_clean_dataset_loads` | Pass |
+| TC-02 | FR-2 | Each judgment appears once, across all three collections; unusable records are dropped with a reason; bad fields are emptied and counted | `test_judgments.py::test_cases_load`, `test_cases.py`, `test_build.py::test_corpus_contents` | Pass |
 | TC-03 | FR-3 | Truncated endings are flagged; complete endings are not | `test_judgments.py::test_truncation_heuristic` | Pass |
-| TC-04 | FR-4 | The ruling is found for at least 90% of complete judgments | `test_judgments.py::test_clean_dataset_loads` | Pass |
+| TC-04 | FR-4 | The ruling is found for at least 90% of complete judgments in each collection | `test_judgments.py::test_cases_load` | Pass |
 | TC-05 | FR-4 | Paragraph splitting follows the judgment's numbering and ignores numbered lists | `test_judgments.py::test_paragraphs_*`, `::test_numbered_list_*` | Pass |
 | TC-06 | FR-5 | All 280 Article numbers of the Constitution are found | `test_constitution.py::test_every_article_number_is_found` | Pass |
 | TC-07 | FR-5 | Article titles come from the margin; omitted Articles are flagged | `test_constitution.py::test_titles_from_the_margin`, `::test_omitted_article` | Pass |
