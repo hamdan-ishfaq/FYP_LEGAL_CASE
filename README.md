@@ -50,6 +50,30 @@ at the end of `quality_report.md`. Fields filled in from the judgment text
 
 Model runtime: `python scripts/fetch_runtime.py` downloads the pinned llama.cpp build and model files listed in `config/runtime.toml` into `runtime/`.
 
+## Adding a worker laptop
+
+The hub laptop runs the questions; other laptops on the same network take sub-calls.
+Only devices you add are trusted, and each has its own secret token.
+
+```
+# on the hub: trust a laptop (token shown once); --cidr limits it to your network
+python -m fstlegal.cluster.hub add-device laptop-3050 --cidr 192.168.1.0/24
+python -m fstlegal.cluster.hub list
+python -m fstlegal.cluster.hub revoke laptop-3050      # stop trusting it
+
+# on the hub: answer a question and let trusted laptops take sub-calls
+python -m fstlegal.rlm.engine --serve-hub 8000 "your question"
+
+# on the worker: fetch the same model files, start its own llama-server, then connect out
+python scripts/fetch_runtime.py llama_cpp rlm_community
+python scripts/serve.py chat rlm_community      # lower gpu_layers in config for a 4 GB card
+python -m fstlegal.cluster.remote_worker --hub http://HUB_ADDRESS:8000 --token <token>
+```
+
+A laptop that leaves the network or goes silent loses its jobs within about 45 seconds
+and they go to another device; a revoked device is refused at once. Traffic is plain HTTP
+on your own network; do not expose the hub port to the internet.
+
 ## Tests
 
 ```

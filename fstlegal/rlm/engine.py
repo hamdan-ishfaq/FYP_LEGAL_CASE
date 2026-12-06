@@ -214,8 +214,25 @@ def main() -> None:
     parser.add_argument("--server", default="http://127.0.0.1:8080")
     parser.add_argument("--trace", help="write the run trace to this JSON file")
     parser.add_argument("--no-think", action="store_true", help="root model without thinking")
+    parser.add_argument("--serve-hub", type=int, metavar="PORT",
+                        help="also accept trusted remote laptops on this port (add them "
+                             "first with `python -m fstlegal.cluster.hub add-device`)")
+    parser.add_argument("--no-local-worker", action="store_true",
+                        help="leave sub-calls to remote laptops only")
     args = parser.parse_args()
     rlm, pool = local_rlm(args.server, think=not args.no_think)
+    if args.no_local_worker:
+        for w in pool:
+            w.stop()
+        pool = []
+    if args.serve_hub:
+        import os
+
+        from ..cluster.hub import DEFAULT_DIR, serve_in_thread
+        from ..cluster.registry import Registry
+        serve_in_thread(rlm.queue, Registry(DEFAULT_DIR / "registry.db"), "0.0.0.0",
+                        args.serve_hub, os.environ.get("FSTLEGAL_ADMIN_TOKEN"))
+        print(f"hub listening on port {args.serve_hub}", flush=True)
     try:
         result = rlm.run(args.question)
     finally:

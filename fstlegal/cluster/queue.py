@@ -132,6 +132,18 @@ class JobQueue:
             "error = ?, lease_owner = NULL, lease_expires = NULL",
             (self.max_attempts, error), job_id, worker)
 
+    def release_worker(self, worker: str) -> int:
+        """Take back every job leased to ``worker`` at once (it left or was removed),
+        without waiting for the leases to run out. Counts as one attempt used."""
+        with self._lock:
+            cur = self.con.execute(
+                "UPDATE jobs SET state = CASE WHEN attempts >= ? THEN 'failed' ELSE 'queued' END, "
+                "error = CASE WHEN attempts >= ? THEN 'worker left' ELSE error END, "
+                "lease_owner = NULL, lease_expires = NULL "
+                "WHERE state = 'leased' AND lease_owner = ?",
+                (self.max_attempts, self.max_attempts, worker))
+        return cur.rowcount
+
     def wait(self, job_ids: list[str], timeout: float, poll: float = 0.05) -> list[dict]:
         """Results in the order of ``job_ids``. Raises if any job failed or time ran out."""
         if not job_ids:

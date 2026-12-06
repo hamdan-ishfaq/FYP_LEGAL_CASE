@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import time
 from pathlib import Path
 from statistics import mean
@@ -44,7 +45,8 @@ def case_file(judgment: dict) -> str:
     return judgment["full_text"][:start] if start > 0 else ""
 
 
-def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool = False) -> dict:
+def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool = False,
+        sample: int | None = None, seed: int = 1) -> dict:
     corpus = Corpus()
     graph = CorpusGraph(corpus)
     retriever = Retriever(corpus, graph)
@@ -55,6 +57,8 @@ def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool =
     ids = corpus.judgment_ids_with_questions("fst")
     if long:
         ids = [j for j in ids if len(case_file(corpus.judgment(j))) >= LONG_CHARS]
+    if sample:  # a random, repeatable pick across all years, not the lowest IDs
+        ids = sorted(random.Random(seed).sample(ids, min(sample, len(ids))))
     for jid in ids[:limit]:
         question = corpus.judgment(jid)["questions"][0]
         papers = case_file(corpus.judgment(jid)) if long else ""
@@ -125,13 +129,15 @@ def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool =
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--limit", type=int)
+    parser.add_argument("--limit", type=int, help="the first N judgments, in ID order")
+    parser.add_argument("--sample", type=int, help="a random N judgments (see --seed)")
+    parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--server", default="http://127.0.0.1:8080")
     parser.add_argument("--pipeline", choices=("baseline", "closed", "rlm"), default="baseline")
     parser.add_argument("--long", action="store_true", help="add a long case file to each question")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    result = run(args.limit, args.server, args.pipeline, args.long)
+    result = run(args.limit, args.server, args.pipeline, args.long, args.sample, args.seed)
     print(json.dumps(result["summary"], indent=2))
     if args.out:
         args.out.write_text(json.dumps(result, indent=2), encoding="utf-8")
