@@ -3,9 +3,14 @@
 
 [llama_cpp]
 tag = "b12588"
-assets = [
+# Release files per operating system (CUDA 13.5 build plus its runtime libraries)
+assets.windows = [
     "llama-b12588-bin-win-cuda-13.5-x64.zip",
     "cudart-llama-bin-win-cuda-13.5-x64.zip",
+]
+assets.linux = [
+    "llama-b12588-bin-ubuntu-cuda-13.5-x64.tar.gz",
+    "cudart-llama-b12588-bin-ubuntu-cuda-13.5-x64.tar.gz",
 ]
 
 [models.embedding]
@@ -49,7 +54,7 @@ extra = ["--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0
 [serve.embedding]
 model = "embedding"
 port = 8081
-ctx_size = 2048
+ctx_size = 16384              # shared by the slots: 8k each; the longest chunk is about 5.5k tokens
 gpu_layers = 0                # embeddings run on the CPU so the chat model keeps the GPU
 parallel = 2
 extra = ["--embedding", "--pooling", "last"]

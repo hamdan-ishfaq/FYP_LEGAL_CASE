@@ -109,6 +109,8 @@ def main() -> None:
     parser.add_argument("--out", type=Path, help="write results as JSON")
     parser.add_argument("--embed-url", help="OpenAI-compatible embeddings server")
     parser.add_argument("--embed-model", default="embedding")
+    parser.add_argument("--embed-collections", nargs="+", metavar="COLLECTION",
+                        help="embed only statutes and these case collections (fst referred)")
     parser.add_argument("--ignore-common", type=float, metavar="SHARE",
                         help="drop gold units applied by more than this share of judgments")
     args = parser.parse_args()
@@ -119,9 +121,11 @@ def main() -> None:
     queries = build_queries(corpus, graph, ignore)
     index = embedder = None
     if any("dense" in m or m.startswith("hybrid") for m in args.modes):
-        from ..retrieval.dense import HttpEmbedder, VectorIndex
-        embedder = HttpEmbedder(args.embed_url, args.embed_model)
-        index = VectorIndex.build(corpus, embedder, corpus.path.parent)
+        from ..retrieval.dense import QWEN3_QUERY_PREFIX, HttpEmbedder, VectorIndex
+        embedder = HttpEmbedder(args.embed_url, args.embed_model,
+                                query_prefix=QWEN3_QUERY_PREFIX)
+        collections = tuple(args.embed_collections) if args.embed_collections else None
+        index = VectorIndex.build(corpus, embedder, corpus.path.parent, collections)
 
     results = {"corpus_hash": corpus.content_hash, "queries": len(queries),
                "ignored_gold_units": sorted(ignore),

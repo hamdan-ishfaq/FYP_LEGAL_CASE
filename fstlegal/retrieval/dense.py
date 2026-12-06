@@ -54,6 +54,12 @@ def _normalize(v: np.ndarray) -> np.ndarray:
     return v / np.maximum(norms, 1e-12)
 
 
+# Qwen3-Embedding is trained with an instruction in front of each query (not of
+# the documents); its model card reports 1-5% lower retrieval scores without one.
+QWEN3_QUERY_PREFIX = ("Instruct: Given a legal question from a Pakistani service law "
+                      "case, retrieve statute provisions and judgment passages that "
+                      "answer it\nQuery:")
+
 # Part of the cache name: bump when what is embedded changes
 EMBED_SCHEME = "ctx1"
 
@@ -78,10 +84,18 @@ class VectorIndex:
         self.meta = meta
 
     @classmethod
-    def build(cls, corpus: Corpus, embedder: Embedder, cache_dir: Path) -> VectorIndex:
+    def build(cls, corpus: Corpus, embedder: Embedder, cache_dir: Path,
+              collections: tuple[str, ...] | None = None) -> VectorIndex:
+        """Embed every chunk, or only statutes and the judgments of ``collections``
+        (embedding all 135k judgment chunks takes hours on one laptop GPU)."""
         safe = embedder.name.replace("/", "_").replace(":", "_")
-        path = cache_dir / f"vectors_{safe}_{corpus.content_hash[:12]}_{EMBED_SCHEME}.npz"
+        part = f"_{'-'.join(collections)}" if collections else ""
+        path = cache_dir / (f"vectors_{safe}_{corpus.content_hash[:12]}_{EMBED_SCHEME}"
+                            f"{part}.npz")
         chunks = corpus.chunks()
+        if collections:
+            keep = {j for c in collections for j in corpus.judgment_ids(c)}
+            chunks = [c for c in chunks if c["kind"] != "judgment" or c["source_id"] in keep]
         if path.exists():
             data = np.load(path, allow_pickle=False)
             vectors = data["vectors"]
@@ -95,7 +109,9 @@ class VectorIndex:
         return cls(ids, vectors, [by_id[i] for i in ids])
 
     def search(self, query_vector: np.ndarray, k: int = 20, kind: str | None = None,
-               exclude_sources: set[str] | None = None) -> list[ChunkHit]:
+               exclude_sources: set[str] | None = None,
+               allowed_sources: set[str] | None = None) -> list[ChunkHit]:
+        """``allowed_sources``, if given, limits judgment chunks to those judgments."""
         scores = self.vectors @ query_vector
         hits = []
         for i in np.argsort(-scores):
@@ -103,6 +119,9 @@ class VectorIndex:
             if kind and m["kind"] != kind:
                 continue
             if exclude_sources and m["source_id"] in exclude_sources:
+                continue
+            if (allowed_sources is not None and m["kind"] == "judgment"
+                    and m["source_id"] not in allowed_sources):
                 continue
             hits.append(ChunkHit(m["id"], m["kind"], m["source_id"], m["text"],
                                  float(scores[i]), m["para_from"], m["para_to"]))

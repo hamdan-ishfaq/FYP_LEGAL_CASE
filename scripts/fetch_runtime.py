@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import tarfile
 import tomllib
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ROOT / "runtime"
+PLATFORM = "windows" if sys.platform == "win32" else "linux"
 CONFIG = tomllib.loads((ROOT / "config" / "runtime.toml").read_text(encoding="utf-8"))
 
 
@@ -31,14 +33,21 @@ def download(url: str, dest: Path) -> None:
 def fetch_llama_cpp() -> None:
     cfg = CONFIG["llama_cpp"]
     out = RUNTIME / "llama.cpp" / cfg["tag"]
-    for asset in cfg["assets"]:
-        zip_path = RUNTIME / "downloads" / asset
-        if not zip_path.exists():
+    for asset in cfg["assets"][PLATFORM]:
+        archive = RUNTIME / "downloads" / asset
+        if not archive.exists():
             url = f"https://github.com/ggml-org/llama.cpp/releases/download/{cfg['tag']}/{asset}"
             print(f"llama.cpp: {asset}")
-            download(url, zip_path)
-        with zipfile.ZipFile(zip_path) as z:
-            z.extractall(out)
+            download(url, archive)
+        if asset.endswith(".zip"):
+            with zipfile.ZipFile(archive) as z:
+                z.extractall(out)
+        else:  # the Linux builds keep everything in one top-level folder; drop it
+            with tarfile.open(archive) as t:
+                for m in t.getmembers():
+                    m.name = m.name.split("/", 1)[1] if "/" in m.name else ""
+                    if m.name:
+                        t.extract(m, out, filter="tar")
     print(f"llama.cpp {cfg['tag']} -> {out}")
 
 

@@ -24,7 +24,10 @@ def fts_query(text: str) -> str:
 
 
 def bm25_search(corpus: Corpus, text: str, k: int = 20, kind: str | None = None,
-                exclude_sources: set[str] | None = None) -> list[ChunkHit]:
+                exclude_sources: set[str] | None = None,
+                collections: tuple[str, ...] | None = None) -> list[ChunkHit]:
+    """Best chunks for ``text``. ``collections`` keeps only judgments from those
+    case collections (fst, referred, sc); statute chunks are unaffected."""
     query = fts_query(text)
     if not query:
         return []
@@ -35,6 +38,11 @@ def bm25_search(corpus: Corpus, text: str, k: int = 20, kind: str | None = None,
     if kind:
         sql += " AND c.kind = ?"
         params.append(kind)
+    if collections:  # filtered in SQL: most chunks are Supreme Court judgments
+        marks = ",".join("?" * len(collections))
+        sql += (f" AND (c.kind <> 'judgment' OR c.source_id IN "
+                f"(SELECT id FROM judgments WHERE source IN ({marks})))")
+        params += list(collections)
     sql += " ORDER BY score LIMIT ?"
     # fetch extra rows so excluded sources do not shrink the result below k
     params.append(k + (200 if exclude_sources else 0))

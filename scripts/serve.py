@@ -24,7 +24,8 @@ def model_path(key: str) -> Path:
 
 def command(role: str, model: str | None = None) -> list[str]:
     s = CONFIG["serve"][role]
-    exe = ROOT / "runtime" / "llama.cpp" / CONFIG["llama_cpp"]["tag"] / "llama-server.exe"
+    exe = ROOT / "runtime" / "llama.cpp" / CONFIG["llama_cpp"]["tag"] / (
+        "llama-server.exe" if sys.platform == "win32" else "llama-server")
     return [str(exe), "-m", str(model_path(model or s["model"])), "--port", str(s["port"]),
             "-c", str(s["ctx_size"]), "-ngl", str(s["gpu_layers"]), "-np", str(s["parallel"]),
             *s["extra"]]
