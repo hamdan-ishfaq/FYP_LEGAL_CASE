@@ -13,3 +13,11 @@ dataset/supreme_court.db
 dataset/supreme_court_cases.csv
 dataset/json/referred_cases.json
 dataset/json/supreme_court_cases.json
+
+# build outputs
+data/build/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+models/
+runtime/
