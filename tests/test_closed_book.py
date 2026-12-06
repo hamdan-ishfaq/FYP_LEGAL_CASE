@@ -13,3 +13,5 @@ def test_resolver_maps_written_citations_to_corpus_ids():
     jid = corpus.judgment_ids()[0]
     assert resolve(f"see {corpus.judgment(jid)['citations'][0]}") == jid
     assert resolve("Section 999, Imaginary Act, 2001") is None
+    pld = corpus.citation_index()["1970 PLD SC 1"]
+    assert resolve("as held in PLD 1970 SC 1, the appeal") == pld

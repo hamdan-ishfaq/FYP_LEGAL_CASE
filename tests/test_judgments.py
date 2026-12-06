@@ -33,9 +33,21 @@ def test_truncation_heuristic(ending, truncated):
     ("2019 SCM R 45", "2019 SCMR 45"),
     ("PLD 1999 S.C. 10", "PLD 1999 Supreme Court 10"),
     ("2023 PLJ Tr. C. (Service) 111", "2023 PLJ Tr.C. (Services) 111"),
+    ("PLD 1970 SC 1", "1970 PLD Supreme Court 1"),
+    ("1982 PLC (C, S.) 203", "1982 PLC(CS) 203"),
+    ("PLD 1980 Pesh 29", "1980 PLD Peshawar 29"),
+    ("(K.L.R. 2005 Labour & Service Cases 40)", "K.L.R 2005 Labour & Service Cases 40"),
 ])
 def test_citation_spellings_share_a_key(a, b):
     assert citation_key(a) == citation_key(b)
+
+
+@pytest.mark.parametrize("a, b", [
+    ("2002 PLC 1468", "2002 PLC (C.S.) 1468"),  # labour and civil-service series differ
+    ("PLD 1973 SC 188", "PLD 1973 Lahore 188"),
+])
+def test_different_reports_keep_different_keys(a, b):
+    assert citation_key(a) != citation_key(b)
 
 
 @pytest.mark.data

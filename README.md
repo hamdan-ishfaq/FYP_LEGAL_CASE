@@ -88,3 +88,13 @@ Raw HTML snapshots are in `dataset/snapshots/`, `dataset/referred_snapshots/` an
 3. Run the pipeline above; the build reads `dataset/fst.db` directly.
 
 `fst.db` is binary and git can't merge it. Keep scraped pages in your own text files, commit those, and rebuild the database from them.
+
+## FST coverage
+
+```
+python scripts/fst_coverage.py
+```
+
+Lists, in `output/coverage/`, the FST judgments that are not in the corpus and
+the cases FST judgments cite that are not in it, with site IDs and links where
+known and a hint on where to look for the rest (`summary.md` has the counts).

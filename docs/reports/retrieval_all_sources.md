@@ -1,6 +1,6 @@
 # Retrieval on the full corpus (all three case collections)
 
-**Corpus:** 24,113 judgments (FST 2,176, referred cases 1,907, Supreme Court 20,030) and the same nine statutes as [retrieval_baseline.md](retrieval_baseline.md). Corpus hash `25f3f4388859`.
+**Corpus:** 24,113 judgments (FST 2,176, referred cases 1,907, Supreme Court 20,030) and the same nine statutes as [retrieval_baseline.md](retrieval_baseline.md). Corpus hash `8e69c803cc43`.
 **Queries:** unchanged. The same leave-one-out questions from the enriched FST judgments (76 queries, 23 judgments), so the numbers compare directly with the 28-judgment run. Dense modes need an embedding server and were not re-run.
 
 ## Results

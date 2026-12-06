@@ -37,15 +37,18 @@ class Resolver:
         self.cases = corpus.citation_index()
 
     def __call__(self, text: str) -> str | None:
-        key = citation_key(text)
-        if key in self.cases:
-            return self.cases[key]
-        # a citation inside longer text: match whole words only, so "1990 SCMR 12"
-        # is not found inside "1990 SCMR 123"; the longest match wins
-        padded = f" {key} "
-        found = [k for k in self.cases if f" {k} " in padded]
-        if found:
-            return self.cases[max(found, key=len)]
+        # a citation inside longer text ("see PLD 1970 SC 1 at p. 5"): try every run
+        # of up to eight words, so "1990 SCMR 12" is not found inside "1990 SCMR 123";
+        # the longest match wins
+        words = text.replace(",", " ").split()
+        best = None
+        for i in range(len(words)):
+            for j in range(i + 1, min(i + 8, len(words)) + 1):
+                jid = self.cases.get(citation_key(" ".join(words[i:j])))
+                if jid and (best is None or j - i > best[0]):
+                    best = (j - i, jid)
+        if best:
+            return best[1]
         for unit in resolve(text, text).unit_ids:
             if self.corpus.unit(unit):
                 return unit
