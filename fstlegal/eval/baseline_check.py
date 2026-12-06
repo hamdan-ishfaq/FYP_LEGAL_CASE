@@ -52,7 +52,7 @@ def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool =
     rlm, pool = local_rlm(server) if pipeline == "rlm" else (None, [])
     resolver = closed_book.Resolver(corpus) if pipeline == "closed" else None
     rows = []
-    ids = corpus.judgment_ids()
+    ids = corpus.judgment_ids_with_questions("fst")
     if long:
         ids = [j for j in ids if len(case_file(corpus.judgment(j))) >= LONG_CHARS]
     for jid in ids[:limit]:

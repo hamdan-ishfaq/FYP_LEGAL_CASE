@@ -45,8 +45,26 @@ class Corpus:
             "SELECT citation FROM citations WHERE judgment_id=?", (judgment_id,))]
         return j
 
-    def judgment_ids(self) -> list[str]:
-        return [r[0] for r in self.con.execute("SELECT id FROM judgments ORDER BY id")]
+    def judgment_ids(self, source: str | None = None) -> list[str]:
+        """All judgment IDs, or those from one case collection (fst, referred, sc)."""
+        if source is None:
+            return [r[0] for r in self.con.execute("SELECT id FROM judgments ORDER BY id")]
+        return [r[0] for r in self.con.execute(
+            "SELECT id FROM judgments WHERE source=? ORDER BY id", (source,))]
+
+    def judgment_ids_with_questions(self, source: str | None = "fst") -> list[str]:
+        """Judgments whose record lists legal questions (the enriched ones), which
+        is what the evaluations use as queries."""
+        sql = "SELECT id FROM judgments WHERE questions <> '[]'"
+        params: tuple = ()
+        if source is not None:
+            sql += " AND source=?"
+            params = (source,)
+        return [r[0] for r in self.con.execute(sql + " ORDER BY id", params)]
+
+    def citation_index(self) -> dict[str, str]:
+        """Citation key -> judgment ID for every reported citation."""
+        return dict(self.con.execute("SELECT key, judgment_id FROM citations ORDER BY key"))
 
     def unit(self, unit_id: str) -> dict | None:
         row = self.con.execute("SELECT * FROM statute_units WHERE id=?", (unit_id,)).fetchone()

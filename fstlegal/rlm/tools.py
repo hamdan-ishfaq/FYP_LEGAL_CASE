@@ -82,7 +82,8 @@ class LegalTools:
             j = self.corpus.judgment(r.id)
             self.seen.add(r.id)
             out.append({"id": r.id, "citation": j["citations"][0], "title": j["title"],
-                        "outcome": j["outcome"], "decided": j["decision_date"],
+                        "court": j["court"], "outcome": j["outcome"],
+                        "decided": j["decision_date"],
                         "passages": [p.text[:900] for p in r.passages[:2]],
                         "ruling": "" if j["text_truncated"] else j["operative_order"][:600]})
         return out
@@ -101,7 +102,7 @@ class LegalTools:
         j = self.corpus.judgment(str(judgment_id))
         self.seen.add(j["id"])
         return {"id": j["id"], "citation": j["citations"][0], "title": j["title"],
-                "outcome": j["outcome"], "decided": j["decision_date"],
+                "court": j["court"], "outcome": j["outcome"], "decided": j["decision_date"],
                 "questions": j["questions"], "summary": j["summary"],
                 "ruling": "" if j["text_truncated"] else j["operative_order"],
                 "text": j["full_text"][:12000]}
@@ -135,7 +136,8 @@ class LegalTools:
         for c in cases:
             j = self.corpus.judgment(c["id"])
             notes = "".join(f"\nLAW SINCE: {n}" for n in self.law_changes(c["id"]))
-            docs.append(f"[{c['id']}] {c['citation']}: {c['title']} ({c['outcome']}, decided "
+            docs.append(f"[{c['id']}] {c['citation']}: {c['title']} ({c['court']}, "
+                        f"{c['outcome']}, decided "
                         f"{c['decided'] or 'date unknown'}){notes}\n"
                         f"{j['full_text'][:case_chars]}")
         return docs

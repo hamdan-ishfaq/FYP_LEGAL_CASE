@@ -112,7 +112,8 @@ def gather_sources(corpus: Corpus, retriever: Retriever, question: str,
         passages = "\n".join(p.text[:900] for p in r.passages[:2])
         ruling = "" if j["text_truncated"] else f"\nRuling: {j['operative_order'][:600]}"
         sources.append(Source(f"C{i}", r.id, j["citations"][0],
-                              f"{j['title']} ({j['outcome']})\n{passages}{ruling}"))
+                              f"{j['title']} ({j['court']}, {j['outcome']})\n"
+                              f"{passages}{ruling}"))
     return sources
 
 

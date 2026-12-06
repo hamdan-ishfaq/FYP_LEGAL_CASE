@@ -2,6 +2,8 @@
 
 Run with ``python -m fstlegal.corpus.build``. The database is rebuilt from the
 source files every time, so the same sources always give the same corpus.
+Judgments come from every case collection in ``dataset/`` through
+``cases.load_cases``; ``--sources fst`` builds from a subset.
 """
 
 from __future__ import annotations
@@ -9,7 +11,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import re
 import sqlite3
 from collections import Counter
 from dataclasses import dataclass, field
@@ -17,11 +18,12 @@ from pathlib import Path
 
 from . import sources
 from .amendments import parse_amendment
+from .cases import SOURCE_NAMES, IngestReport, judge_id, load_cases, referred_links
 from .chunking import judgment_chunks, statute_chunks
 from .citations import citation_key
 from .constitution import parse_constitution
 from .estacode import parse_estacode
-from .judgments import Judgment, load_judgments
+from .judgments import Judgment
 from .laws import ACTS, ACTS_BY_ID, REPLACEMENTS
 from .statutes import StatuteUnit, parse_statute
 
@@ -45,7 +47,9 @@ CREATE TABLE judgments (
     id TEXT PRIMARY KEY, site_id INTEGER UNIQUE NOT NULL, title TEXT, petitioner TEXT,
     respondent TEXT, year INTEGER, decision_date TEXT, appeal_number TEXT, bench TEXT,
     outcome TEXT, summary TEXT, questions TEXT, keywords TEXT, operative_order TEXT,
-    text_truncated INTEGER NOT NULL, source_url TEXT, full_text TEXT NOT NULL
+    text_truncated INTEGER NOT NULL, source_url TEXT, full_text TEXT NOT NULL,
+    court TEXT NOT NULL, source TEXT NOT NULL, authored_by TEXT,
+    law_source TEXT NOT NULL, outcome_source TEXT NOT NULL
 );
 CREATE TABLE citations (
     citation TEXT NOT NULL, key TEXT NOT NULL, judgment_id TEXT NOT NULL REFERENCES judgments(id),
@@ -65,20 +69,9 @@ CREATE TABLE unresolved_refs (
 );
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE INDEX edges_dst ON edges(dst, rel);
+CREATE INDEX judgments_source ON judgments(source);
 CREATE INDEX chunks_source ON chunks(source_id);
 """
-
-_JUDGE_TITLES = re.compile(
-    r"\b(justice|\(retd\.?\)|\(rtd\.?\)|retd\.?|chairman|member|mr\.?|mrs\.?|ms\.?|dr\.?|"
-    r"syed|hon'?ble)\b", re.IGNORECASE)
-
-
-def judge_id(name: str) -> str:
-    """Canonical judge node ID: titles dropped, letters only, lower case."""
-    bare = _JUDGE_TITLES.sub(" ", name)
-    bare = re.sub(r"[^a-z ]", " ", bare.lower())
-    return "JUDGE:" + "-".join(bare.split())
-
 
 @dataclass
 class _Statutes:
@@ -135,11 +128,12 @@ def _insert_statutes(con, loaded: _Statutes) -> None:
 def _insert_judgments(con, judgments: list[Judgment]) -> None:
     for j in judgments:
         con.execute(
-            "INSERT INTO judgments VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO judgments VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (j.id, j.site_id, j.title, j.petitioner, j.respondent, j.year, j.decision_date,
              j.appeal_number, json.dumps(j.bench), j.outcome, j.summary,
              json.dumps(j.questions, ensure_ascii=False), json.dumps(j.keywords),
-             j.operative_order, int(j.text_truncated), j.source_url, j.full_text))
+             j.operative_order, int(j.text_truncated), j.source_url, j.full_text,
+             j.court, j.source, j.authored_by, j.law_source, j.outcome_source))
         for c in j.citations:
             con.execute("INSERT OR IGNORE INTO citations VALUES (?,?,?)",
                         (c, citation_key(c), j.id))
@@ -149,7 +143,18 @@ def _edge(con, src, rel, dst, field, detail=None):
     con.execute("INSERT OR IGNORE INTO edges VALUES (?,?,?,?,?)", (src, rel, dst, field, detail))
 
 
-def _insert_links(con, judgments: list[Judgment]) -> None:
+def court_id(court: str) -> str:
+    return "COURT:" + "-".join("".join(c if c.isalnum() else " " for c in court.lower()).split())
+
+
+def _insert_links(con, judgments: list[Judgment],
+                  links: list[tuple[int, int]] | None = None) -> None:
+    """Graph edges. Citation edges come from three places, in this order (the
+    first to give an edge is recorded as its source): the judgment's own list of
+    precedents, the list of later judgments citing it, and the referred-case
+    link table. A cited case outside the corpus becomes an ``EXT:`` node; a
+    citing case outside the corpus is left out, since every edge starts at a
+    node in the corpus."""
     by_site = {j.site_id: j.id for j in judgments}
     by_key = dict(con.execute("SELECT key, judgment_id FROM citations").fetchall())
     for j in judgments:
@@ -159,19 +164,29 @@ def _insert_links(con, judgments: list[Judgment]) -> None:
                 continue
             targets = ref.unit_ids or [ref.act_id]
             for target, sub in zip(targets, ref.subrefs or [""] * len(targets), strict=False):
-                _edge(con, j.id, "APPLIES", target, "laws_json", sub or None)
+                _edge(con, j.id, "APPLIES", target, j.law_source, sub or None)
             if ref.range_end:
-                _edge(con, j.id, "APPLIES", ref.range_end, "laws_json", "range end")
+                _edge(con, j.id, "APPLIES", ref.range_end, j.law_source, "range end")
         for p in j.precedents:
-            target = by_site.get(p.site_id) or by_key.get(p.key) or f"EXT:{p.key}"
-            if target == j.id:
+            target = by_site.get(p.site_id) or by_key.get(p.key) or (p.key and f"EXT:{p.key}")
+            if not target or target == j.id:
                 continue
             _edge(con, j.id, "CITES", target, "precedents_json", p.citation)
         for name in j.bench:
             _edge(con, j.id, "DECIDED_BY", judge_id(name), "bench_members", name)
         _edge(con, j.id, "HAS_OUTCOME", f"OUTCOME:{j.outcome}", "outcome")
+        _edge(con, j.id, "IN_COURT", court_id(j.court), "court", j.court)
         for k in j.keywords:
             _edge(con, j.id, "TAGGED", "KW:" + k.lower(), "keywords")
+    for j in judgments:
+        for c in j.cited_by:
+            citing = by_site.get(c.site_id) or by_key.get(c.key)
+            if citing and citing != j.id:
+                _edge(con, citing, "CITES", j.id, "cited_by_json", j.citations[0])
+    for citing_site, cited_site in links or []:
+        citing, cited = by_site.get(citing_site), by_site.get(cited_site)
+        if citing and cited and citing != cited:
+            _edge(con, citing, "CITES", cited, "referred_case_edges")
 
 
 def _insert_chunks(con, judgments: list[Judgment], units: list[StatuteUnit]) -> None:
@@ -212,6 +227,19 @@ def quality_report(con) -> str:
     lines.append(f"Corpus hash: `{digest}`")
     lines += ["", "## Judgments", ""]
     lines.append(f"- Judgments: {q('SELECT COUNT(*) FROM judgments')}")
+    for src, n, enriched in con.execute(
+            "SELECT source, COUNT(*), SUM(summary <> '') FROM judgments GROUP BY source "
+            "ORDER BY MIN(rowid)"):
+        lines.append(f"  - {src}: {n} ({enriched} with summary, questions and keywords)")
+    courts = con.execute("SELECT court, COUNT(*) FROM judgments GROUP BY court "
+                         "ORDER BY COUNT(*) DESC, court").fetchall()
+    lines.append(f"- Courts: {len(courts)}; largest: "
+                 + ", ".join(f"{c} {n}" for c, n in courts[:6]))
+    for col, label in (("law_source", "Law references from"),
+                       ("outcome_source", "Outcome from")):
+        rows = con.execute(f"SELECT {col}, COUNT(*) FROM judgments GROUP BY {col} "
+                           f"ORDER BY {col}").fetchall()
+        lines.append(f"- {label}: " + ", ".join(f"{v} {n}" for v, n in rows))
     lines.append(f"- Citations (reported in): {q('SELECT COUNT(*) FROM citations')}")
     lines.append(f"- Truncated texts: {q('SELECT SUM(text_truncated) FROM judgments')}")
     lines.append(f"- Complete texts without a found ruling: {no_ruling}")
@@ -232,9 +260,10 @@ def quality_report(con) -> str:
     lines.append(f"- Amendments recorded from footnotes: {q('SELECT COUNT(*) FROM amendments')} "
                  f"({dated} with a date or year, "
                  f"{unplaced} not tied to a unit)")
-    lines += ["", "## Links", "", "| Relation | Count |", "|---|---|"]
-    for rel, n in con.execute("SELECT rel, COUNT(*) FROM edges GROUP BY rel ORDER BY rel"):
-        lines.append(f"| {rel} | {n} |")
+    lines += ["", "## Links", "", "| Relation | From | Count |", "|---|---|---|"]
+    for rel, fld, n in con.execute("SELECT rel, source_field, COUNT(*) FROM edges "
+                                   "GROUP BY rel, source_field ORDER BY rel, source_field"):
+        lines.append(f"| {rel} | {fld} | {n} |")
     applies = con.execute("SELECT dst FROM edges WHERE rel='APPLIES'").fetchall()
     with_text = {r[0] for r in con.execute("SELECT id FROM statute_units")}
     linked = sum(1 for (d,) in applies if d in with_text)
@@ -245,7 +274,7 @@ def quality_report(con) -> str:
                  + ", ".join(f"{a} {n}" for a, n in missing.most_common()))
     cites = con.execute("SELECT dst FROM edges WHERE rel='CITES'").fetchall()
     internal = sum(1 for (d,) in cites if d.startswith("J-"))
-    lines.append(f"- Precedents inside the corpus: {internal} of {len(cites)}")
+    lines.append(f"- Citations between judgments in the corpus: {internal} of {len(cites)}")
     lines.append(f"- Unresolved law references: {q('SELECT COUNT(*) FROM unresolved_refs')}")
     lines += ["", "## Chunks", ""]
     for kind, n, avg in con.execute(
@@ -254,24 +283,34 @@ def quality_report(con) -> str:
     return "\n".join(lines) + "\n"
 
 
-def build(out: Path = DEFAULT_OUT, judgments_csv: Path = sources.CLEAN_JUDGMENTS) -> str:
+def build(out: Path = DEFAULT_OUT, case_sources: tuple[str, ...] = SOURCE_NAMES) -> str:
+    """Build the corpus from the statute sources and the named case
+    collections. The database is written to a temporary file and moved into
+    place only when complete, so a failed build never leaves a partial corpus."""
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp")
     tmp.unlink(missing_ok=True)
-    con = sqlite3.connect(tmp)
-    con.executescript(SCHEMA)
+    ingest = IngestReport()
+    judgments = load_cases(case_sources, ingest)
+    if not judgments:
+        raise RuntimeError(f"no judgments loaded from {case_sources}")
+    links = (referred_links(ingest)
+             if {"fst", "referred"} <= set(case_sources) else [])
     statutes = _load_statutes()
-    units = statutes.units
-    judgments = load_judgments(judgments_csv)
-    _insert_statutes(con, statutes)
-    _insert_judgments(con, judgments)
-    _insert_links(con, judgments)
-    _insert_chunks(con, judgments, units)
-    digest = content_hash(con)
-    con.execute("INSERT INTO meta VALUES ('content_hash', ?)", (digest,))
-    con.commit()
-    report = quality_report(con)
-    con.close()
+    con = sqlite3.connect(tmp)
+    try:
+        con.executescript(SCHEMA)
+        _insert_statutes(con, statutes)
+        _insert_judgments(con, judgments)
+        _insert_links(con, judgments, links)
+        _insert_chunks(con, judgments, statutes.units)
+        digest = content_hash(con)
+        con.execute("INSERT INTO meta VALUES ('content_hash', ?)", (digest,))
+        con.execute("INSERT INTO meta VALUES ('case_sources', ?)", (",".join(case_sources),))
+        con.commit()
+        report = quality_report(con) + "\n" + ingest.markdown()
+    finally:
+        con.close()
     tmp.replace(out)
     out.with_name("quality_report.md").write_text(report, encoding="utf-8")
     return digest
@@ -280,8 +319,10 @@ def build(out: Path = DEFAULT_OUT, judgments_csv: Path = sources.CLEAN_JUDGMENTS
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--sources", default=",".join(SOURCE_NAMES),
+                        help=f"comma-separated case collections: {','.join(SOURCE_NAMES)}")
     args = parser.parse_args()
-    digest = build(args.out)
+    digest = build(args.out, tuple(s.strip() for s in args.sources.split(",") if s.strip()))
     print(f"Built {args.out} (content hash {digest[:12]})")
 
 

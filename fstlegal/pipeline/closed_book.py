@@ -34,14 +34,18 @@ class Resolver:
 
     def __init__(self, corpus: Corpus):
         self.corpus = corpus
-        self.cases = {citation_key(c): jid for jid in corpus.judgment_ids()
-                      for c in corpus.judgment(jid)["citations"]}
+        self.cases = corpus.citation_index()
 
     def __call__(self, text: str) -> str | None:
         key = citation_key(text)
-        for case_key, jid in self.cases.items():
-            if case_key in key:
-                return jid
+        if key in self.cases:
+            return self.cases[key]
+        # a citation inside longer text: match whole words only, so "1990 SCMR 12"
+        # is not found inside "1990 SCMR 123"; the longest match wins
+        padded = f" {key} "
+        found = [k for k in self.cases if f" {k} " in padded]
+        if found:
+            return self.cases[max(found, key=len)]
         for unit in resolve(text, text).unit_ids:
             if self.corpus.unit(unit):
                 return unit

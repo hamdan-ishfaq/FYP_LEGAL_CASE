@@ -8,7 +8,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ROOT / "data" / "sources"
-CLEAN_JUDGMENTS = ROOT / "dataset" / "fst_cases_clean.csv"
 CONSTITUTION_PDF = SOURCES / "constitution" / "constitution_27th_amendment.pdf"
 ESTACODE_PDF = SOURCES / "statutes" / "estacode_2021.pdf"
 ESTACODE_EDITION = "ESTACODE, Establishment Division, Edition 2021"

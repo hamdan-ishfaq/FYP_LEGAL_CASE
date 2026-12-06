@@ -31,19 +31,25 @@ class Query:
     gold: set[str]
 
 
-def common_units(graph: CorpusGraph, share: float) -> set[str]:
-    """Units applied by more than ``share`` of all judgments, such as the
-    section giving the right of appeal. They say little about a specific case."""
-    judgments = [n for n, t in graph.g.nodes(data="type") if t == "judgment"]
+# The gold set is built from FST judgments: the tool serves FST practice, and
+# only their questions and applied provisions were checked for this evaluation.
+EVAL_SOURCE = "fst"
+
+
+def common_units(corpus: Corpus, graph: CorpusGraph, share: float) -> set[str]:
+    """Units applied by more than ``share`` of the evaluated judgments, such as
+    the section giving the right of appeal. They say little about a specific case."""
+    judgments = set(corpus.judgment_ids(EVAL_SOURCE))
     return {u for u in graph.units_with_text
-            if len(graph.judgments_applying(u)) > share * len(judgments)}
+            if len(judgments.intersection(graph.judgments_applying(u)))
+            > share * len(judgments)}
 
 
 def build_queries(corpus: Corpus, graph: CorpusGraph,
                   ignore: set[str] | None = None) -> list[Query]:
     ignore = ignore or set()
     queries = []
-    for jid in corpus.judgment_ids():
+    for jid in corpus.judgment_ids_with_questions(EVAL_SOURCE):
         gold = {u for u in graph.provisions_applied(jid)
                 if u in graph.units_with_text and u not in ignore}
         if not gold:
@@ -109,7 +115,7 @@ def main() -> None:
 
     corpus = Corpus()
     graph = CorpusGraph(corpus)
-    ignore = common_units(graph, args.ignore_common) if args.ignore_common else set()
+    ignore = common_units(corpus, graph, args.ignore_common) if args.ignore_common else set()
     queries = build_queries(corpus, graph, ignore)
     index = embedder = None
     if any("dense" in m or m.startswith("hybrid") for m in args.modes):

@@ -1,21 +1,14 @@
-"""Loading clean judgments and splitting them into numbered paragraphs.
+"""The judgment record, and splitting judgment text into numbered paragraphs.
 
-Input is ``dataset/fst_cases_clean.csv`` (built by ``dataset/clean_dataset.py``).
-One judgment can be reported under several citations; rows are grouped by the
-source site ID so each judgment appears once.
+Records are built from the case databases by ``cases.load_cases``.
 """
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
 
-import pandas as pd
-
-from .citations import citation_key
-from .laws import LawRef, resolve
+from .laws import LawRef
 
 # A paragraph marker: "12. " after the end of a sentence, followed by a capital
 # letter or an opening bracket.
@@ -23,17 +16,21 @@ _PARA_MARK = re.compile(r"(?:(?<=[.:;)\]])|^)\s*(\d{1,3})\.\s+(?=[A-Z(\"'])")
 
 # Words that appear in an operative order ("the appeal is dismissed").
 _DISPOSAL = re.compile(
-    r"\b(allow(?:ed|ing)|dismiss(?:ed|ing)|dispos(?:ed|ing) of|accept(?:ed|ing)|set[- ]aside|"
-    r"remand(?:ed|ing)|regretted|order accordingly|stands vacated|reinstated)\b",
+    r"\b(allow(?:ed|ing)?|dismiss(?:ed|ing|al)?|dispos(?:ed|ing) of|accept(?:ed|ing)?|set[- ]aside|"
+    r"quash(?:ed|ing)?|confirm(?:ed|ing)?|succeeds?|vacated|grant leave|"
+    r"remand(?:ed|ing)|regretted|orders? accordingly|stands vacated|reinstated|"
+    r"refused|declined|granted|acquitt(?:ed|al)|upheld|maintained|converted|abated)\b",
     re.IGNORECASE)
 
 _SENTENCE_END = re.compile(r"(?<=[.:;])\s+(?=\d{1,3}\.\s|[A-Z(])")
 _OPERATIVE_SENTENCES = 12  # how far back from the end the disposal is looked for
 
-# Phrases a complete FST judgment ends with.
+# Phrases a complete judgment ends with.
 _CLOSING = re.compile(
     r"(no order as to cost|parties (?:may |shall |be )?(?:be )?informed|"
-    r"announced|file be consigned|order accordingly|disposed of)", re.IGNORECASE)
+    r"announced|file be consigned|order accordingly|disposed of|\bcosts?\b|\binformed\b|"
+    r"consigned|registered (?:mail|cover|post)|copies? of (?:this|the) judgment|interference)",
+    re.IGNORECASE)
 
 
 @dataclass
@@ -70,6 +67,16 @@ class Judgment:
     text_truncated: bool
     source_url: str
     paragraphs: list[Paragraph] = field(default_factory=list)
+    court: str = "Federal Service Tribunal"
+    source: str = "fst"  # which dataset the record came from: fst, referred or sc
+    authored_by: str | None = None
+    # later judgments that cite this one, as listed on the source page
+    cited_by: list[Precedent] = field(default_factory=list)
+    # where law_refs came from: "laws_json" (enrichment), "full_text" (found in the
+    # text because the record had no law list) or "none"
+    law_source: str = "laws_json"
+    # where outcome came from: "field", "text" (read from the ruling) or "none"
+    outcome_source: str = "field"
 
     @property
     def id(self) -> str:
@@ -113,48 +120,3 @@ def looks_truncated(text: str) -> bool:
     phrases. A heuristic; the manual flag from the cleaning step wins."""
     end = text[-600:]
     return not (_CLOSING.search(end) or _DISPOSAL.search(end[-300:]))
-
-
-def _json_list(value) -> list:
-    if not isinstance(value, str) or not value.strip():
-        return []
-    return json.loads(value)
-
-
-def load_judgments(csv_path: str | Path) -> list[Judgment]:
-    df = pd.read_csv(csv_path, encoding="utf-8-sig")
-    judgments: list[Judgment] = []
-    for _, rows in df.groupby("site_id", sort=False):
-        r = rows.iloc[0]
-        site_id = int(r["site_id"])
-        text = r["full_text"]
-        laws = [resolve(x.get("provision", ""), x.get("act", ""))
-                for x in _json_list(r["laws_json"])]
-        precedents = [
-            Precedent(p["citation"], citation_key(p["citation"]),
-                      int(p["site_id"]) if p.get("site_id") else None)
-            for p in _json_list(r["precedents_json"])
-        ]
-        j = Judgment(
-            site_id=site_id,
-            citations=rows["citation"].tolist(),
-            title=r["case_name_full"] if isinstance(r["case_name_full"], str) else r["case_name"],
-            petitioner=r["petitioner"],
-            respondent=r["respondent"],
-            year=int(r["year"]) if pd.notna(r["year"]) else None,
-            decision_date=r["decision_date"] if isinstance(r["decision_date"], str) else None,
-            appeal_number=r["appeal_number"] if isinstance(r["appeal_number"], str) else None,
-            bench=_json_list(r["bench_members"]),
-            outcome=r["outcome"],
-            summary=r["summary"],
-            questions=_json_list(r["questions_json"]),
-            keywords=[k.strip() for k in str(r["keywords"]).split(",") if k.strip()],
-            law_refs=laws,
-            precedents=precedents,
-            full_text=text,
-            text_truncated=bool(r.get("text_truncated", 0)) or looks_truncated(text),
-            source_url=r["source_url"],
-            paragraphs=split_paragraphs(text),
-        )
-        judgments.append(j)
-    return judgments

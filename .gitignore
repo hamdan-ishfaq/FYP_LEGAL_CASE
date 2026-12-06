@@ -10,6 +10,7 @@ dataset/*.db-shm
 dataset/proxies.txt
 dataset/sc_verified_proxies_v2.txt
 dataset/supreme_court.db
+dataset/.*.tmp
 dataset/supreme_court_cases.csv
 dataset/json/referred_cases.json
 dataset/json/supreme_court_cases.json

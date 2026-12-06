@@ -1,7 +1,7 @@
 """The corpus knowledge graph (Decision D-003).
 
-Nodes are judgments, statute units, acts, judges, keywords, outcomes and
-external cases. Every edge comes from a source field in ``corpus.db``.
+Nodes are judgments, statute units, acts, judges, courts, keywords, outcomes
+and external cases. Every edge comes from a source field in ``corpus.db``.
 """
 
 from __future__ import annotations
@@ -24,6 +24,8 @@ def node_type(node: str) -> str:
         return "keyword"
     if node.startswith("OUTCOME:"):
         return "outcome"
+    if node.startswith("COURT:"):
+        return "court"
     return "statute_unit" if ":" in node else "act"
 
 
@@ -70,13 +72,15 @@ class CorpusGraph:
         exclude = (exclude or set()) | {judgment_id}
         scores: defaultdict[str, float] = defaultdict(float)
         for unit in self.provisions_applied(judgment_id):
-            others = [j for j in self.judgments_applying(unit) if j not in exclude]
-            for other in others:
-                scores[other] += 1 / len(self.judgments_applying(unit))
-        for case in self.precedents_cited(judgment_id):
-            for other in self.judgments_citing(case):
+            applying = self.judgments_applying(unit)
+            for other in applying:
                 if other not in exclude:
-                    scores[other] += 1 / len(self.judgments_citing(case))
+                    scores[other] += 1 / len(applying)
+        for case in self.precedents_cited(judgment_id):
+            citing = self.judgments_citing(case)
+            for other in citing:
+                if other not in exclude:
+                    scores[other] += 1 / len(citing)
         return sorted(scores.items(), key=lambda x: -x[1])
 
     def provisions_from_judgments(self, judgments: list[tuple[str, float]],

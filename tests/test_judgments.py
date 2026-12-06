@@ -1,11 +1,8 @@
-from pathlib import Path
-
 import pytest
 
+from fstlegal.corpus.cases import load_cases
 from fstlegal.corpus.citations import citation_key
-from fstlegal.corpus.judgments import load_judgments, looks_truncated, split_paragraphs
-
-CLEAN_CSV = Path(__file__).parents[1] / "dataset" / "fst_cases_clean.csv"
+from fstlegal.corpus.judgments import looks_truncated, split_paragraphs
 
 
 def test_paragraphs_follow_the_numbering():
@@ -42,10 +39,12 @@ def test_citation_spellings_share_a_key(a, b):
 
 
 @pytest.mark.data
-def test_clean_dataset_loads():
-    judgments = load_judgments(CLEAN_CSV)
+@pytest.mark.parametrize("source", ["fst", "referred", "sc"])
+def test_cases_load(source):
+    judgments = load_cases((source,))
     assert len({j.site_id for j in judgments}) == len(judgments)
+    assert all(j.paragraphs and j.citations and j.source == source for j in judgments)
     complete = [j for j in judgments if not j.text_truncated]
-    assert all(j.paragraphs for j in judgments)
     # the ruling is found for nearly every complete judgment
     assert sum(bool(j.operative_order) for j in complete) >= 0.9 * len(complete)
+    assert sum(j.outcome == "unknown" for j in judgments) <= 0.05 * len(judgments)
