@@ -49,10 +49,16 @@ class Failure(BaseModel):
     error: str
 
 
+def lease_owner(device_name: str) -> str:
+    """Lease owner recorded in the queue for a remote device. The prefix keeps it apart
+    from the hub's own workers ("local-1", ...), whatever a device is called."""
+    return f"remote:{device_name}"
+
+
 def reap(queue: JobQueue, registry: Registry) -> dict[str, int]:
     """Give back the jobs of every device that left, was revoked or went quiet."""
     return {name: n for name in registry.silent_devices()
-            if (n := queue.release_worker(name))}
+            if (n := queue.release_worker(lease_owner(name)))}
 
 
 def create_app(queue: JobQueue, registry: Registry, admin_token: str | None = None,
@@ -90,7 +96,7 @@ def create_app(queue: JobQueue, registry: Registry, admin_token: str | None = No
     def claim(dev: Device = Depends(device)) -> dict:
         deadline = time.time() + claim_wait
         while True:
-            job = queue.claim(dev.name)
+            job = queue.claim(lease_owner(dev.name))
             if job:
                 return {"job": {"id": job.id, "kind": job.kind, "payload": job.payload,
                                 "attempts": job.attempts}}
@@ -100,15 +106,15 @@ def create_app(queue: JobQueue, registry: Registry, admin_token: str | None = No
 
     @app.post("/jobs/{job_id}/heartbeat")
     def job_heartbeat(job_id: str, dev: Device = Depends(device)) -> dict:
-        return {"ok": queue.heartbeat(job_id, dev.name)}
+        return {"ok": queue.heartbeat(job_id, lease_owner(dev.name))}
 
     @app.post("/jobs/{job_id}/complete")
     def complete(job_id: str, body: Result, dev: Device = Depends(device)) -> dict:
-        return {"ok": queue.complete(job_id, dev.name, body.result)}
+        return {"ok": queue.complete(job_id, lease_owner(dev.name), body.result)}
 
     @app.post("/jobs/{job_id}/fail")
     def fail(job_id: str, body: Failure, dev: Device = Depends(device)) -> dict:
-        return {"ok": queue.fail(job_id, dev.name, body.error)}
+        return {"ok": queue.fail(job_id, lease_owner(dev.name), body.error)}
 
     @app.get("/nodes")
     def nodes(x_admin_token: str = Header(default="")) -> list[dict]:

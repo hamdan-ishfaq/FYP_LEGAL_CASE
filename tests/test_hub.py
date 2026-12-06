@@ -143,8 +143,26 @@ def test_worker_and_hub_over_a_real_socket():
         ids = queue.submit("run", [chat(f"call {i}") for i in range(3)])
         assert [r["text"] for r in queue.wait(ids, timeout=30)] == [
             "CALL 0", "CALL 1", "CALL 2"]
-        assert queue.worker_of(ids[0]) == "laptop-3050"  # the job records who ran it
+        assert queue.worker_of(ids[0]) == "remote:laptop-3050"  # the job records who ran it
         assert registry.devices()[0]["online"]
         worker.stop()
     finally:
         server.should_exit = True
+
+
+@pytest.mark.parametrize("name", ["local-1", "Local-hub", "a:b", "remote:x"])
+def test_device_names_cannot_collide_with_local_workers(name):
+    with pytest.raises(ValueError, match="cannot contain"):
+        Registry().add_device(name)
+
+
+def test_device_cannot_touch_a_local_workers_jobs(hub):
+    queue, registry, app = hub
+    token = registry.add_device("w1")
+    [job_id] = queue.submit("run", [chat("x")])
+    assert queue.claim("local-1").id == job_id  # the hub's own worker holds it
+    c = client_for(app, token)
+    assert c.post(f"/jobs/{job_id}/complete", json={"result": {"text": "forged"}}).json() == {
+        "ok": False}
+    assert reap(queue, registry) == {}  # a silent device does not release local jobs
+    assert queue.worker_of(job_id) == "local-1"

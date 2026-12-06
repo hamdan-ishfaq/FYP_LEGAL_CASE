@@ -58,6 +58,10 @@ class Registry:
         name = name.strip()
         if not name:
             raise ValueError("a device needs a name")
+        if ":" in name or name.lower().startswith("local"):
+            # the hub's own workers are "local-N" and remote leases are "remote:<name>";
+            # a device must never be able to share a lease owner with either
+            raise ValueError("a device name cannot contain ':' or start with 'local'")
         if allowed_cidr:
             ipaddress.ip_network(allowed_cidr, strict=False)  # fail now, not at connect time
         token = secrets.token_urlsafe(32)
