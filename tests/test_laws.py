@@ -47,5 +47,34 @@ def test_range():
     assert ref.range_end == "CPC-1908:s-24A"
 
 
+@pytest.mark.parametrize("provision, act, expected_act", [
+    # provincial acts are not the federal acts of the same name
+    ("Section 9", "Punjab Civil Servants Act, 1974", "PB-CSA-1974"),
+    ("Section 9", "N.-W.F.P. Civil Servants Act, 1973", "KP-CSA-1973"),
+    ("Section 4", "Punjab Service Tribunals Act, 1974", "PB-ST-1974"),
+    ("Section 4", "Sindh Service Tribunals Act 1973", "SD-ST-1973"),
+    ("Rule 4", "Punjab Civil Servants (Efficiency and Discipline) Rules, 1975", "PB-ED-1975"),
+    ("Section 3", "NWFP Removal from Service (Special Powers) Ordinance 2000", None),
+    ("Section 3", "Removal from Service (Special Powers) Ordinance, 2000", "RSO-2000"),
+    # a different year names a different instrument
+    ("Article 212", "Constitution of Pakistan 1962", "CONST-1962"),
+    ("Article 3", "Provisional Constitution Order 1981", None),
+    ("Section 25", "Sea Customs Act 1878", None),
+    ("Section 2", "Pakistan Army Act Rules 1954", None),
+    # abbreviations
+    ("Section 497", "Cr.P.C.", "CRPC-1898"),
+    ("Section 302(b)", "P.P.C.", "PPC-1860"),
+    ("Order XXI Rule 90", "C.P.C.", "CPC-1908"),
+])
+def test_resolve_keeps_instruments_apart(provision, act, expected_act):
+    assert resolve(provision, act).act_id == expected_act
+
+
+def test_a_date_in_running_text_is_not_the_act_year():
+    from fstlegal.corpus.laws import mentions
+    text = "Article 212 of the Constitution against the order dated 01.01.2019 is relevant."
+    assert mentions(text) == ["CONST-1973:art-212"]
+
+
 def test_unknown_act():
     assert resolve("Section 3", "Some Unknown Act 2001").act_id is None

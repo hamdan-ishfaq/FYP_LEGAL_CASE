@@ -16,6 +16,17 @@ from fstlegal.corpus.outcomes import normalize_outcome
     ("", "unknown"),
     (None, "unknown"),
     ("Adjourned", "unknown"),
+    ("Orders accordingly.", "disposed_of"),
+    ("Order-accordingly.", "disposed_of"),
+    ("Appeal stood abated.", "disposed_of"),
+    ("Leave refused.", "dismissed"),
+    ("Leave to appeal refused.", "dismissed"),
+    ("Leave declined.", "dismissed"),
+    ("Leave granted.", "leave_granted"),
+    ("Leave to appeal granted.", "leave_granted"),
+    ("Bail granted.", "allowed"),
+    ("Sentence reduced.", "partly_allowed"),
+    ("Petition declined.", "dismissed"),
 ])
 def test_normalize_outcome(raw, label):
     assert normalize_outcome(raw) == label
