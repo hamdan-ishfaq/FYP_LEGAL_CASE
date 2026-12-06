@@ -11,6 +11,7 @@ Compares the scraped data with the built corpus (``data/build/corpus.db``; run
   need a manual search before they can be fetched
 - ``fst_referred_all.csv``: every case cited in FST judgments, with where it
   is in the corpus
+- ``fst_all_missing.csv``: all of the above that is missing, in one file
 - ``summary.md``
 
 References come from two places: the precedent list on each FST judgment's
@@ -257,6 +258,34 @@ def main() -> None:
     write(out / "fst_referred_missing.csv", missing_rows)
     write(out / "fst_referred_name_only.csv", name_only)
     write(out / "fst_referred_all.csv", all_rows)
+
+    # everything missing in one file: FST judgments, then cited cases, then name-only
+    combined = []
+    for r in missing_fst:
+        combined.append({"missing_type": "FST judgment not in the knowledge base",
+                         "citation": r["citation"], "case_name": r["case_name"],
+                         "site_id": r["site_id"], "link": r["link"], "fst_db_id": r["fst_db_id"],
+                         "times_cited_by_fst": "", "cited_by_fst_citations": "",
+                         "cited_by_fst_site_ids": "", "status": r["reason"],
+                         "where_to_look": "open the link" if r["link"] else
+                         "search the site by citation or party names"})
+    for r in missing_rows:
+        combined.append({"missing_type": "case cited by FST, not in the knowledge base",
+                         "citation": r["cited_citation"], "case_name": r["cited_case_name"],
+                         "site_id": r["site_id"], "link": r["link"], "fst_db_id": "",
+                         "times_cited_by_fst": r["times_cited_by_fst"],
+                         "cited_by_fst_citations": r["cited_by_fst_citations"],
+                         "cited_by_fst_site_ids": r["cited_by_fst_site_ids"],
+                         "status": r["status"], "where_to_look": r["where_to_look"]})
+    for r in name_only:
+        combined.append({"missing_type": "case cited by FST by name only (no citation)",
+                         "citation": "", "case_name": r["cited_case_name"], "site_id": "",
+                         "link": "", "fst_db_id": "", "times_cited_by_fst": 1,
+                         "cited_by_fst_citations": r["cited_by_fst_citation"],
+                         "cited_by_fst_site_ids": r["cited_by_fst_site_id"],
+                         "status": f"name only, extraction confidence {r['confidence']}",
+                         "where_to_look": "search the site by party names"})
+    write(out / "fst_all_missing.csv", combined)
 
     status = Counter(r["status"] for r in missing_rows)
     by_coll = Counter(r["collection"] for r in all_rows if r["collection"])
