@@ -1,0 +1,77 @@
+J-100175: no answer (token budget reached), 935s
+J-101050: no answer (turn budget reached), 573s
+J-101820: kept 0, removed 5, 165s
+J-102318: no answer (turn budget reached), 619s
+J-102498: no answer (turn budget reached), 396s
+J-102687: no answer (turn budget reached), 372s
+J-105628: no answer (turn budget reached), 162s
+J-107043: no answer (sub-call budget reached), 510s
+J-107276: no answer (turn budget reached), 56s
+J-107316: no answer (turn budget reached), 473s
+J-107982: no answer (turn budget reached), 100s
+J-108014: no answer (token budget reached), 543s
+J-108457: no answer (turn budget reached), 136s
+J-111531: no answer (sub-call budget reached), 563s
+J-111725: no answer (turn budget reached), 82s
+J-113146: no answer (turn budget reached), 149s
+J-113223: no answer (turn budget reached), 60s
+J-113327: no answer (final answer was not in the brief format), 175s
+J-113611: no answer (turn budget reached), 791s
+J-113773: no answer (turn budget reached), 319s
+J-113845: no answer (turn budget reached), 834s
+J-113972: no answer (turn budget reached), 258s
+<unknown>:8: SyntaxWarning: "\w" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\w"? A raw string is also an option.
+<unknown>:8: SyntaxWarning: "\Z" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\Z"? A raw string is also an option.
+J-115281: no answer (turn budget reached), 236s
+J-116371: no answer (turn budget reached), 90s
+J-117305: no answer (turn budget reached), 378s
+J-117640: no answer (turn budget reached), 380s
+J-118170: no answer (turn budget reached), 873s
+J-118569: no answer (turn budget reached), 138s
+J-118874: no answer (turn budget reached), 276s
+J-119087: no answer (turn budget reached), 607s
+J-119807: no answer (turn budget reached), 65s
+J-121660: no answer (turn budget reached), 245s
+J-121817: no answer (turn budget reached), 205s
+J-122137: kept 10, removed 3, 61s
+J-123017: no answer (turn budget reached), 72s
+J-123192: no answer (turn budget reached), 404s
+J-123524: no answer (turn budget reached), 84s
+J-123669: no answer (turn budget reached), 315s
+J-123998: no answer (turn budget reached), 106s
+J-124741: no answer (turn budget reached), 46s
+J-126692: no answer (turn budget reached), 160s
+J-129736: no answer (turn budget reached), 288s
+J-133200: no answer (turn budget reached), 108s
+J-134284: no answer (turn budget reached), 638s
+J-134547: no answer (turn budget reached), 124s
+J-134607: no answer (turn budget reached), 39s
+J-135222: no answer (turn budget reached), 436s
+J-135243: no answer (turn budget reached), 124s
+J-137873: no answer (turn budget reached), 81s
+J-139394: no answer (turn budget reached), 205s
+J-140373: no answer (turn budget reached), 184s
+J-140434: no answer (turn budget reached), 105s
+J-140790: no answer (turn budget reached), 177s
+J-142288: no answer (turn budget reached), 252s
+J-142833: no answer (turn budget reached), 248s
+J-146622: no answer (turn budget reached), 402s
+J-154204: no answer (turn budget reached), 205s
+J-157130: no answer (turn budget reached), 279s
+J-159937: no answer (turn budget reached), 80s
+J-160065: no answer (sub-call budget reached), 360s
+J-163325: no answer (turn budget reached), 461s
+J-165218: no answer (turn budget reached), 421s
+J-170528: kept 0, removed 5, 190s
+J-181030: no answer (turn budget reached), 245s
+J-184414: no answer (turn budget reached), 186s
+J-187267: no answer (turn budget reached), 180s
+J-187835: kept 6, removed 5, 46s
+J-187996: no answer (turn budget reached), 149s
+J-190616: no answer (turn budget reached), 251s
+J-196802: no answer (turn budget reached), 183s
+J-220954: no answer (turn budget reached), 418s
+J-220956: no answer (turn budget reached), 156s
+J-220960: no answer (turn budget reached), 133s
+J-235838: no answer (turn budget reached), 264s
+J-75237: no answer (turn budget reached), 320s
