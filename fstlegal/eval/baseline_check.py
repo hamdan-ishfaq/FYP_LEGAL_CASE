@@ -51,7 +51,7 @@ def case_file(judgment: dict) -> str:
 
 def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool = False,
         sample: int | None = None, seed: int = 1, mode: str = "bm25+graph",
-        embed_url: str | None = None) -> dict:
+        embed_url: str | None = None, partial: Path | None = None) -> dict:
     corpus = Corpus()
     graph = CorpusGraph(corpus)
     retriever = make_retriever(corpus, graph, mode, embed_url)
@@ -72,6 +72,8 @@ def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool =
     if sample:  # a random, repeatable pick across all years, not the lowest IDs
         ids = sorted(random.Random(seed).sample(ids, min(sample, len(ids))))
     for jid in ids[:limit]:
+        if partial:  # rows so far, so a run stopped early still leaves its results
+            partial.write_text(json.dumps(rows), encoding="utf-8")
         question = corpus.judgment(jid)["questions"][0]
         papers = case_file(corpus.judgment(jid)) if long else ""
         gold = {u for u in graph.provisions_applied(jid) if u in graph.units_with_text}
@@ -163,11 +165,13 @@ def main() -> None:
     parser.add_argument("--embed-url", help="embeddings server for dense and hybrid modes")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
+    partial = args.out.with_suffix(".partial.json") if args.out else None
     result = run(args.limit, args.server, args.pipeline, args.long, args.sample, args.seed,
-                 args.retrieval, args.embed_url)
+                 args.retrieval, args.embed_url, partial)
     print(json.dumps(result["summary"], indent=2))
     if args.out:
         args.out.write_text(json.dumps(result, indent=2), encoding="utf-8")
+        partial.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

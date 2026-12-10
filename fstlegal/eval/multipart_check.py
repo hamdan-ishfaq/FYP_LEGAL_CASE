@@ -36,7 +36,8 @@ def score(brief, gold: set[str]) -> dict:
             "gold_cited": len(gold & cited)}
 
 
-def run(sample: int, seed: int, server: str, mode: str, embed_url: str | None) -> dict:
+def run(sample: int, seed: int, server: str, mode: str, embed_url: str | None,
+        partial: Path | None = None) -> dict:
     corpus = Corpus()
     graph = CorpusGraph(corpus)
     retriever = make_retriever(corpus, graph, mode, embed_url)
@@ -66,6 +67,8 @@ def run(sample: int, seed: int, server: str, mode: str, embed_url: str | None) -
                 except (json.JSONDecodeError, TimeoutError) as e:
                     row[route] = {**score(None, gold), "error": type(e).__name__}
             rows.append(row)
+            if partial:  # so a run stopped early still leaves its results
+                partial.write_text(json.dumps(rows), encoding="utf-8")
             print(f"{jid}: single {row['single'].get('gold_cited')}/{len(gold)}, "
                   f"split {row['split'].get('gold_cited')}/{len(gold)}", flush=True)
     finally:
@@ -97,10 +100,12 @@ def main() -> None:
     parser.add_argument("--embed-url")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    result = run(args.sample, args.seed, args.server, args.retrieval, args.embed_url)
+    partial = args.out.with_suffix(".partial.json") if args.out else None
+    result = run(args.sample, args.seed, args.server, args.retrieval, args.embed_url, partial)
     print(json.dumps(result["summary"], indent=2))
     if args.out:
         args.out.write_text(json.dumps(result, indent=2), encoding="utf-8")
+        partial.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
