@@ -169,3 +169,12 @@ class JobQueue:
             row = self.con.execute("SELECT lease_owner FROM jobs WHERE id = ?",
                                    (job_id,)).fetchone()
         return row["lease_owner"] if row else None
+
+    def stats(self) -> dict:
+        """Jobs by state, and finished jobs by the worker that ran them (for the status page)."""
+        with self._lock:
+            states = dict(self.con.execute("SELECT state, COUNT(*) FROM jobs GROUP BY state"))
+            by_worker = dict(self.con.execute(
+                "SELECT lease_owner, COUNT(*) FROM jobs WHERE state = 'done' "
+                "GROUP BY lease_owner"))
+        return {"states": states, "done_by_worker": by_worker}

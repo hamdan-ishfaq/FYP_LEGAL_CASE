@@ -50,6 +50,29 @@ at the end of `quality_report.md`. Fields filled in from the judgment text
 
 Model runtime: `python scripts/fetch_runtime.py` downloads the pinned llama.cpp build and model files listed in `config/runtime.toml` into `runtime/`.
 
+## The app
+
+Research, the lawyer's cases (Layer 2) and the cluster, in a browser on this laptop:
+
+```
+python scripts/serve.py chat                         # Qwen3-8B on :8080
+python scripts/demo_cases.py                         # optional: three SAMPLE cases
+streamlit run app/streamlit_app.py --server.address 127.0.0.1
+```
+
+- **Research:** a question (number the parts of a multi-part one) and optional case papers
+  give a cited brief. Multi-part questions are split: each part is retrieved and answered as
+  its own job on the queue, then one call joins them (`fstlegal/pipeline/router.py`, D-010).
+  The sources panel shows each cited judgment's links in the knowledge graph.
+- **My cases:** next and previous hearing for every case, hearings in the next 7 days, the
+  judge's remarks per hearing, and an analysis document generated from those remarks
+  (`fstlegal/workflow/`). Records are kept in `data/workflow/cases.db` (D-011).
+- **Cluster:** trusted devices and which worker ran each job.
+
+Settings (environment): `FSTLEGAL_RETRIEVAL` (default `bm25+graph`; `hybrid+graph` with
+`FSTLEGAL_EMBED=http://127.0.0.1:8081`), `FSTLEGAL_HUB_PORT=8000` to let trusted laptops take
+jobs, `FSTLEGAL_LOCAL_WORKERS` (default 1).
+
 ## Adding a worker laptop
 
 The hub laptop runs the questions; other laptops on the same network take sub-calls.
@@ -61,12 +84,13 @@ python -m fstlegal.cluster.hub add-device laptop-3050 --cidr 192.168.1.0/24
 python -m fstlegal.cluster.hub list
 python -m fstlegal.cluster.hub revoke laptop-3050      # stop trusting it
 
-# on the hub: answer a question and let trusted laptops take sub-calls
-python -m fstlegal.rlm.engine --serve-hub 8000 "your question"
+# on the hub: run the app with the hub open, so trusted laptops take the split parts
+FSTLEGAL_HUB_PORT=8000 streamlit run app/streamlit_app.py --server.address 127.0.0.1
+# (or, for the experimental RLM: python -m fstlegal.rlm.engine --serve-hub 8000 "question")
 
 # on the worker: fetch the same model files, start its own llama-server, then connect out
-python scripts/fetch_runtime.py llama_cpp rlm_community
-python scripts/serve.py chat rlm_community      # lower gpu_layers in config for a 4 GB card
+python scripts/fetch_runtime.py llama_cpp qwen3_8b
+python scripts/serve.py chat                    # lower gpu_layers in config for a 4 GB card
 python -m fstlegal.cluster.remote_worker --hub http://HUB_ADDRESS:8000 --token <token>
 ```
 
@@ -91,7 +115,11 @@ pytest -m model            # integration tests against a running llama-server
 | `fstlegal/corpus/` | Case ingestion (`cases.py`), statute parsing, normalization, chunking, corpus build |
 | `fstlegal/retrieval/` | BM25, embeddings, knowledge graph, rank fusion |
 | `fstlegal/llm/` | Client for the local model server |
-| `fstlegal/pipeline/` | Baseline pipeline (RLM pipeline to follow) |
+| `fstlegal/pipeline/` | Baseline pipeline, router and split route |
+| `fstlegal/rlm/` | Experimental RLM pipeline (off by default, D-010) |
+| `fstlegal/cluster/` | Job queue, hub, trusted devices, local and remote workers |
+| `fstlegal/workflow/` | Layer 2: cases, hearings, analysis documents |
+| `app/` | Streamlit app |
 | `fstlegal/eval/` | Evaluation sets and metrics |
 | `tests/` | Unit and data tests |
 

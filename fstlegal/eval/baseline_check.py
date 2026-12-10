@@ -29,7 +29,8 @@ from ..llm.client import ChatClient
 from ..pipeline import closed_book
 from ..pipeline.baseline import SECTIONS, answer
 from ..retrieval.graph import CorpusGraph
-from ..retrieval.hybrid import Retriever
+from ..retrieval.hybrid import MODES
+from ..retrieval.hybrid import build_retriever as make_retriever
 from ..retrieval.store import Corpus
 from ..rlm.engine import local_rlm
 
@@ -46,10 +47,11 @@ def case_file(judgment: dict) -> str:
 
 
 def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool = False,
-        sample: int | None = None, seed: int = 1) -> dict:
+        sample: int | None = None, seed: int = 1, mode: str = "bm25+graph",
+        embed_url: str | None = None) -> dict:
     corpus = Corpus()
     graph = CorpusGraph(corpus)
-    retriever = Retriever(corpus, graph)
+    retriever = make_retriever(corpus, graph, mode, embed_url)
     llm = ChatClient(server)
     rlm, pool = local_rlm(server) if pipeline == "rlm" else (None, [])
     resolver = closed_book.Resolver(corpus) if pipeline == "closed" else None
@@ -123,7 +125,8 @@ def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool =
         summary |= {"completed": sum(r["status"] == "complete" for r in rows),
                     "mean_turns": mean(r["turns"] for r in rows),
                     "mean_subcalls": mean(r["subcalls"] for r in rows)}
-    return {"pipeline": pipeline, "long_case_files": long, "corpus_hash": corpus.content_hash,
+    return {"pipeline": pipeline, "retrieval": mode, "long_case_files": long,
+            "corpus_hash": corpus.content_hash,
             "summary": summary, "runs": rows}
 
 
@@ -135,9 +138,13 @@ def main() -> None:
     parser.add_argument("--server", default="http://127.0.0.1:8080")
     parser.add_argument("--pipeline", choices=("baseline", "closed", "rlm"), default="baseline")
     parser.add_argument("--long", action="store_true", help="add a long case file to each question")
+    parser.add_argument("--retrieval", choices=MODES, default="bm25+graph",
+                        help="retrieval mode; a mode without +graph is vanilla RAG")
+    parser.add_argument("--embed-url", help="embeddings server for dense and hybrid modes")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    result = run(args.limit, args.server, args.pipeline, args.long, args.sample, args.seed)
+    result = run(args.limit, args.server, args.pipeline, args.long, args.sample, args.seed,
+                 args.retrieval, args.embed_url)
     print(json.dumps(result["summary"], indent=2))
     if args.out:
         args.out.write_text(json.dumps(result, indent=2), encoding="utf-8")
