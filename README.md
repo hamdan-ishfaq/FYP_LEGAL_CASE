@@ -18,7 +18,7 @@ An on-premise legal research tool for Federal Service Tribunal (Pakistan) practi
 ## Setup
 
 ```
-pip install -e ".[dev]"
+pip install -e ".[dev,app]"
 ```
 
 ## Pipeline

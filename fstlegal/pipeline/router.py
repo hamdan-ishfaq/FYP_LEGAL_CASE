@@ -55,6 +55,10 @@ on each other, and keep every claim tied to the labels of the findings it uses. 
 labels shown. Do not add facts, cases or provisions that are not in the findings. Keep it \
 tight: at most five claims per section, one or two sentences each.
 
+Answer EVERY part. Start each claim with the part it answers, as "Point 1:", "Point 2:" (or \
+"Points 1 and 2:" when it relates them). Each part needs at least one claim in relevant_law \
+and one in our_arguments.
+
 Sections: relevant_law, similar_cases, law_changes (only if a finding reports a change in the \
 law; otherwise empty), opposing_arguments, our_arguments, checklist."""
 
@@ -183,6 +187,14 @@ class Router:
             raw, note = _relabelled(briefs, maps), "synthesis cut off; parts merged as they are"
         finally:
             self.llm.max_tokens = cap
+        missing = _uncovered(raw, briefs, maps)
+        if missing and not note:  # the synthesis dropped a part: put that part's claims back
+            extra = _relabelled([briefs[i - 1] for i in missing], [maps[i - 1] for i in missing],
+                                numbers=missing)
+            for name in SECTIONS:
+                raw.setdefault(name, []).extend(extra[name])
+            note = "synthesis left out point(s) " + ", ".join(map(str, missing)) + \
+                "; their own findings are added as they are"
         final = check_citations(raw, merged)
         tokens += sum(c["prompt_tokens"] + c["completion_tokens"] for c in self.llm.log[n:])
         final.question = question
@@ -191,13 +203,31 @@ class Router:
         return Routed("split", final, parts, briefs, workers, tokens=tokens, note=note)
 
 
-def _relabelled(briefs: list[Brief], maps: list[dict[str, str]]) -> dict:
+def _relabelled(briefs: list[Brief], maps: list[dict[str, str]],
+                numbers: list[int] | None = None) -> dict:
+    """The parts' claims with their labels moved to the merged list, each marked
+    "Point N:" so the reader can tell the parts apart."""
+    numbers = numbers or list(range(1, len(briefs) + 1))
     out: dict[str, list[dict]] = {name: [] for name in SECTIONS}
-    for b, m in zip(briefs, maps, strict=True):
+    for n, b, m in zip(numbers, briefs, maps, strict=True):
         for name in SECTIONS:
-            out[name] += [{"text": c["text"], "sources": [m[x] for x in c["sources"] if x in m]}
+            out[name] += [{"text": f"Point {n}: {c['text']}",
+                           "sources": [m[x] for x in c["sources"] if x in m]}
                           for c in b.sections[name]]
     return out
+
+
+def _uncovered(raw: dict, briefs: list[Brief], maps: list[dict[str, str]]) -> list[int]:
+    """Parts (1-based) none of whose cited sources the synthesis cites: the model left them
+    out. (Asking it to mark claims "Point N" is not reliable with an 8B model.)"""
+    cited = {str(lbl).strip("[] ") for name in SECTIONS for c in raw.get(name, [])
+             if isinstance(c, dict) for lbl in c.get("sources", [])}
+    missing = []
+    for i, (b, m) in enumerate(zip(briefs, maps, strict=True), 1):
+        own = {m[x] for name in SECTIONS for c in b.sections[name] for x in c["sources"] if x in m}
+        if own and not own & cited:
+            missing.append(i)
+    return missing
 
 
 def _json(text: str) -> dict:

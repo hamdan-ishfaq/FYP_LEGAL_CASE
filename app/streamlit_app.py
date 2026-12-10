@@ -66,9 +66,10 @@ def show_brief(brief) -> None:
         if not claims:
             st.caption("Nothing supported by the sources.")
         for c in claims:
-            refs = ", ".join(f"`{lbl}` {brief.sources[lbl].citation}" for lbl in c["sources"]
+            refs = "; ".join(f"[{lbl}] {brief.sources[lbl].citation}" for lbl in c["sources"]
                              if lbl in brief.sources)
-            st.markdown(f"- {c['text']}  \n  <small>{refs}</small>", unsafe_allow_html=True)
+            st.text(f"• {c['text']}")  # model output shown as plain text, never as markup
+            st.caption(refs, unsafe_allow_html=False)
     if brief.dropped_claims:
         st.caption(f"{len(brief.dropped_claims)} claim(s) removed for having no valid source.")
 

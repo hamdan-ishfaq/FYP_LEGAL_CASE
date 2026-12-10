@@ -42,7 +42,8 @@ def build_document(case: dict, hearing: dict, next_hearing: dict | None, routed)
     ]
     if routed.brief is None:
         return "\n".join(head + ["_No analysis could be produced._", routed.note])
-    body = render(routed.brief).split("\n", 1)[1]  # drop the question heading
+    body = render(routed.brief).removeprefix(f"# {routed.brief.question}\n")  # the remarks
+    # are already quoted above
     sources = ["## Sources cited", ""] + [
         f"- [{label}] {s.citation}" for label, s in sorted(routed.brief.sources.items())]
     note = [f"_Note: {routed.note}_", ""] if routed.note else []

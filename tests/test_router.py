@@ -48,15 +48,18 @@ class FakeLLM:
     """Part answers cite S1; the synthesis cites the merged labels it was shown plus one
     invented label, which the check must drop."""
 
-    def __init__(self, cut_off=False):
+    def __init__(self, cut_off=False, points=(1, 2, 1)):
+        self.points = points
         self.log = []
         self.synthesis_prompt = None
         self.max_tokens = 2048
         self.cut_off = cut_off
 
-    def _brief(self, labels):
+    def _brief(self, labels, points=None):
         out = {s: [] for s in SECTIONS}
-        out["relevant_law"] = [{"text": f"point from {lbl}", "sources": [lbl]} for lbl in labels]
+        out["relevant_law"] = [
+            {"text": (f"Point {points[i]}: " if points else "") + f"from {lbl}",
+             "sources": [lbl]} for i, lbl in enumerate(labels)]
         return out
 
     def complete(self, messages, json_schema=None):
@@ -68,7 +71,7 @@ class FakeLLM:
         assert self.max_tokens == router.SYNTHESIS_TOKENS
         if self.cut_off:
             return json.loads('{"relevant_law": [')
-        return self._brief(["S1", "S2", "S9"])
+        return self._brief(["S1", "S2", "S9"], self.points)
 
 
 def _run_split(monkeypatch, llm):
@@ -105,3 +108,29 @@ def test_cut_off_synthesis_falls_back_to_the_parts(monkeypatch):
     assert out.note.startswith("synthesis cut off")
     kept = [c["sources"] for c in out.brief.sections["relevant_law"]]
     assert kept == [["S1"], ["S2"]]  # each part's S1, relabelled into the merged list
+
+
+def test_a_point_the_synthesis_left_out_is_put_back(monkeypatch):
+    llm = FakeLLM()
+    original = llm.complete_json
+
+    def only_part_one(messages, schema):
+        original(messages, schema)
+        return llm._brief(["S1"], (1,))
+
+    llm.complete_json = only_part_one
+    _, _, out = _run_split(monkeypatch, llm)
+    texts = [c["text"] for c in out.brief.sections["relevant_law"]]
+    assert texts == ["Point 1: from S1", "Point 2: from S1"]
+    assert [c["sources"] for c in out.brief.sections["relevant_law"]] == [["S1"], ["S2"]]
+    assert out.note.startswith("synthesis left out point(s) 2")
+
+
+def test_a_part_counts_as_covered_when_its_sources_are_cited():
+    from fstlegal.pipeline.baseline import Brief
+    part = {s: [] for s in SECTIONS}
+    part["relevant_law"] = [{"text": "x", "sources": ["S1"]}]
+    briefs = [Brief("a", dict(part), {}), Brief("b", dict(part), {})]
+    maps = [{"S1": "S1"}, {"S1": "S2"}]
+    assert router._uncovered({"checklist": [{"text": "y", "sources": ["[S2]"]}]},
+                             briefs, maps) == [1]
