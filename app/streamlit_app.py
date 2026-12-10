@@ -123,6 +123,17 @@ with research:
                 st.write(n["precedents_cited"][:10] or "none recorded")
                 st.markdown("*Related judgments (shared provisions and precedents)*")
                 st.write(n["related"] or "none")
+                for side, label in (("appellant", "Appellant's arguments"),
+                                    ("department", "Department's arguments")):
+                    if n["arguments"].get(side):
+                        with st.expander(f"{label} ({len(n['arguments'][side])})"):
+                            for a in n["arguments"][side][:8]:
+                                st.text(f"• {a[:400]}")
+                if n["treated_by"]:
+                    with st.expander(f"How later judgments treated it ({len(n['treated_by'])})"):
+                        for t in n["treated_by"][:10]:
+                            st.text(f"{t['treatment'].replace('_', ' ')}: {t['by_judgment']}")
+                            st.caption(t["context"][:300])
     elif routed:
         st.error("No answer was produced. " + routed.note)
 

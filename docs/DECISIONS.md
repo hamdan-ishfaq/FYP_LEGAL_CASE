@@ -226,3 +226,22 @@ Decisions that are expensive to change later. New entries go at the bottom. Past
 **Why not the others:** See the table.
 **Consequences:** Measured on 100 long FST case files against the LLM alone, vanilla RAG and graph RAG (`docs/reports/long_*.json`). Becomes the router's route for long papers if it wins.
 **Revisit if:** A root model that writes good decomposition code fits the hardware, or it loses on long inputs.
+
+---
+
+## D-013: Judgment structure from the judgments' own wording (Objective 2, first part)
+**Date:** 2026-12-10 · **Status:** Accepted
+
+**Context:** Objective 2 asks for section segmentation, each side's arguments, and how cited cases were treated. A trained segmenter (HiCoBERT, LeJA) needs labelled Pakistani judgments we do not have; running the 8B model over 24k judgments would take days of GPU time. Pakistani service judgments are formulaic: counsel "contended", "argued", "placed reliance on"; the court writes "we have heard", "reliance is placed on", "distinguishable".
+
+| Option | Good | Bad | Effort |
+|---|---|---|---|
+| Train a segmenter | Best coverage | No labelled data; weeks | High |
+| LLM over every judgment | Handles any wording | Days of GPU; unchecked output at scale | High |
+| Rules on the judgments' wording, every claim traceable to a sentence | Minutes on a CPU; every label shows the sentence it came from | Misses unusual wording, mostly in old judgments | Low |
+
+**Decision:** `fstlegal/corpus/structure.py`, written to `data/build/structure.db`: sections (facts, arguments, reasons, decision), argument sentences with the side that made them, and for each citation edge the sentence citing the case, labelled as cited by the appellant or the department, followed, distinguished, not followed, or referred to. The app shows a cited judgment's arguments and how later judgments treated it.
+**Why:** It delivers the core of Objective 2 (arguments raised, and how precedent was treated) with a visible source sentence for every label.
+**Why not the others:** See the table; the LLM route remains the way to fill the gaps.
+**Consequences:** Coverage at first build: 98% of FST citations located in the text; arguments found in 1,665 of 2,176 FST judgments; a reasoning section in 841. The labels are not yet used by the brief pipeline (kept out of the 2026-12-10 evaluation runs so their results stay comparable).
+**Revisit if:** A labelled sample shows low precision, or the LLM is used to label what the rules miss.

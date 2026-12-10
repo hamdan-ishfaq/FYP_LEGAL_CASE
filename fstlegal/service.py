@@ -78,4 +78,23 @@ class Service:
                                  for p in self.graph.precedents_cited(jid)],
             "related": [self.judgment_label(j) for j, _ in
                         self.graph.related_judgments(jid)[:8]],
+            **self.structure_of(jid),
         }
+
+    def structure_of(self, jid: str) -> dict:
+        """Each side's arguments in a judgment, and how later judgments treated it
+        (Objective 2, D-013). Empty until `python -m fstlegal.corpus.structure` is run."""
+        from .corpus.structure import load
+        con = load()
+        if con is None:
+            return {"arguments": {}, "treated_by": []}
+        args: dict[str, list[str]] = {}
+        for r in con.execute("SELECT side, text FROM arguments WHERE judgment_id = ? "
+                             "ORDER BY ord", (jid,)):
+            args.setdefault(r["side"], []).append(r["text"])
+        treated = [{"by_judgment": self.judgment_label(r["src"]), "treatment": r["treatment"],
+                    "context": r["context"]}
+                   for r in con.execute("SELECT src, treatment, context FROM treatments "
+                                        "WHERE dst = ? AND treatment != 'referred'", (jid,))]
+        con.close()
+        return {"arguments": args, "treated_by": treated}
