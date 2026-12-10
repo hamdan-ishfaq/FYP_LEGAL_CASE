@@ -22,3 +22,7 @@ data/build/
 .ruff_cache/
 models/
 runtime/
+
+# local state: case records and trusted-device tokens never go in git
+data/workflow/
+data/cluster/

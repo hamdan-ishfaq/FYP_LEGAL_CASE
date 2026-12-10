@@ -1,0 +1,59 @@
+{
+  "devices": [
+    {
+      "name": "rehearsal-1796942163",
+      "revoked": false,
+      "allowed_cidr": "127.0.0.0/8",
+      "address": "127.0.0.1",
+      "online": true,
+      "last_seen": 1796942604.9879265,
+      "info": {
+        "llm": "http://127.0.0.1:8080",
+        "label": "rehearsal-1796942163"
+      }
+    }
+  ],
+  "queue": {
+    "states": {
+      "done": 6
+    },
+    "done_by_worker": {
+      "remote:rehearsal-1796942163": 6
+    }
+  },
+  "runs": [
+    {
+      "round": 1,
+      "question": "1. Can a civil servant be removed from service without a regular inquiry when he denies the charge?\n2. Is an appeal to the Service Tribunal filed 40 days after the departmental appeal was decided within time?",
+      "seconds": 105.9,
+      "workers": [
+        "remote:rehearsal-1796942163",
+        "remote:rehearsal-1796942163"
+      ],
+      "tokens": 13372,
+      "claims": 19
+    },
+    {
+      "round": 1,
+      "question": "1. Can promotion be deferred because performance evaluation reports are incomplete through the department's own fault?\n2. Is promotion a vested right of a civil servant?",
+      "seconds": 148.1,
+      "workers": [
+        "remote:rehearsal-1796942163",
+        "remote:rehearsal-1796942163"
+      ],
+      "tokens": 14440,
+      "claims": 37
+    },
+    {
+      "round": 1,
+      "question": "1. Does service as a work-charged employee before regularisation count towards pension?\n2. Can a pension be reduced after retirement without notice to the pensioner?",
+      "seconds": 163.1,
+      "workers": [
+        "remote:rehearsal-1796942163",
+        "remote:rehearsal-1796942163"
+      ],
+      "tokens": 15501,
+      "claims": 33
+    }
+  ]
+}

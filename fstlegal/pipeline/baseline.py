@@ -88,8 +88,9 @@ def statute_ids(corpus: Corpus, retriever: Retriever, question: str, case_ids: l
     similar cases' provisions found 32 of 67 gold provisions on the short set,
     against 27 for retrieval alone at the same eight slots."""
     retrieved = [r.id for r in retriever.search_statutes(question, n, exclude)]
+    # vanilla RAG (a mode without "+graph") must not reach the graph by another door
     applied = [u for u, _ in retriever.graph.provisions_from_judgments(
-        [(c, 1.0) for c in case_ids])]
+        [(c, 1.0) for c in case_ids])] if retriever.mode.endswith("+graph") else []
     pool = (named_units(corpus, case_papers) + retrieved[:5]
             + [u for u in applied if u not in retrieved[:5]][:n_applied] + retrieved[5:])
     return list(dict.fromkeys(pool))[:n]

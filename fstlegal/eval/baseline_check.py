@@ -25,13 +25,17 @@ import time
 from pathlib import Path
 from statistics import mean
 
+from ..cluster.queue import JobQueue
+from ..cluster.worker import Worker
 from ..llm.client import ChatClient
 from ..pipeline import closed_book
 from ..pipeline.baseline import SECTIONS, answer
 from ..retrieval.graph import CorpusGraph
-from ..retrieval.hybrid import Retriever
+from ..retrieval.hybrid import MODES
+from ..retrieval.hybrid import build_retriever as make_retriever
 from ..retrieval.store import Corpus
 from ..rlm.engine import local_rlm
+from ..rlm.structured import StructuredRLM
 
 LONG_CHARS = 15_000
 
@@ -46,26 +50,42 @@ def case_file(judgment: dict) -> str:
 
 
 def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool = False,
-        sample: int | None = None, seed: int = 1) -> dict:
+        sample: int | None = None, seed: int = 1, mode: str = "bm25+graph",
+        embed_url: str | None = None, partial: Path | None = None) -> dict:
     corpus = Corpus()
     graph = CorpusGraph(corpus)
-    retriever = Retriever(corpus, graph)
+    retriever = make_retriever(corpus, graph, mode, embed_url)
     llm = ChatClient(server)
     rlm, pool = local_rlm(server) if pipeline == "rlm" else (None, [])
+    srlm = None
+    if pipeline == "srlm":  # structured RLM (D-012): parts read by queued sub-calls
+        queue = JobQueue()
+        pool = [Worker(queue, ChatClient(server), "local-1").start()]
+        srlm = StructuredRLM(corpus, retriever, llm, queue)
     resolver = closed_book.Resolver(corpus) if pipeline == "closed" else None
     rows = []
     ids = corpus.judgment_ids_with_questions("fst")
     if long:
-        ids = [j for j in ids if len(case_file(corpus.judgment(j))) >= LONG_CHARS]
+        # long case file, and at least one applied provision to score against
+        ids = [j for j in ids if len(case_file(corpus.judgment(j))) >= LONG_CHARS
+               and any(u in graph.units_with_text for u in graph.provisions_applied(j))]
     if sample:  # a random, repeatable pick across all years, not the lowest IDs
         ids = sorted(random.Random(seed).sample(ids, min(sample, len(ids))))
     for jid in ids[:limit]:
+        if partial:  # rows so far, so a run stopped early still leaves its results
+            partial.write_text(json.dumps(rows), encoding="utf-8")
         question = corpus.judgment(jid)["questions"][0]
         papers = case_file(corpus.judgment(jid)) if long else ""
         gold = {u for u in graph.provisions_applied(jid) if u in graph.units_with_text}
         start = time.perf_counter()
         extra = {}
-        if rlm:
+        if srlm:
+            result = srlm.run(question, papers, exclude={jid})
+            brief = result.brief
+            extra = {"parts": result.parts, "issues": result.issues, "status": result.status,
+                     "reason": result.reason, "subcalls": result.subcalls,
+                     "tokens": result.tokens}
+        elif rlm:
             result = rlm.run(question, {"case_file": papers} if papers else None,
                              exclude={jid})
             brief = result.brief
@@ -119,11 +139,15 @@ def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool =
         "mean_seconds": mean(r["seconds"] for r in rows),
         "mean_tokens": mean(r["tokens"] for r in rows),
     }
+    if srlm:
+        summary |= {"mean_parts": mean(r["parts"] for r in rows),
+                    "mean_subcalls": mean(r["subcalls"] for r in rows)}
     if rlm:
         summary |= {"completed": sum(r["status"] == "complete" for r in rows),
                     "mean_turns": mean(r["turns"] for r in rows),
                     "mean_subcalls": mean(r["subcalls"] for r in rows)}
-    return {"pipeline": pipeline, "long_case_files": long, "corpus_hash": corpus.content_hash,
+    return {"pipeline": pipeline, "retrieval": mode, "long_case_files": long,
+            "corpus_hash": corpus.content_hash,
             "summary": summary, "runs": rows}
 
 
@@ -133,14 +157,21 @@ def main() -> None:
     parser.add_argument("--sample", type=int, help="a random N judgments (see --seed)")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--server", default="http://127.0.0.1:8080")
-    parser.add_argument("--pipeline", choices=("baseline", "closed", "rlm"), default="baseline")
+    parser.add_argument("--pipeline", choices=("baseline", "closed", "rlm", "srlm"),
+                        default="baseline")
     parser.add_argument("--long", action="store_true", help="add a long case file to each question")
+    parser.add_argument("--retrieval", choices=MODES, default="bm25+graph",
+                        help="retrieval mode; a mode without +graph is vanilla RAG")
+    parser.add_argument("--embed-url", help="embeddings server for dense and hybrid modes")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    result = run(args.limit, args.server, args.pipeline, args.long, args.sample, args.seed)
+    partial = args.out.with_suffix(".partial.json") if args.out else None
+    result = run(args.limit, args.server, args.pipeline, args.long, args.sample, args.seed,
+                 args.retrieval, args.embed_url, partial)
     print(json.dumps(result["summary"], indent=2))
     if args.out:
         args.out.write_text(json.dumps(result, indent=2), encoding="utf-8")
+        partial.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

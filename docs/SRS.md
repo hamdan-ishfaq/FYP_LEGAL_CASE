@@ -1,7 +1,7 @@
 # Software Requirements Specification
 
 **System:** FST Case-Preparation Assistant: an on-premise legal analysis tool for Federal Service Tribunal practice, using a knowledge graph and distributed recursive language models.
-**Version:** 1.0 · 2026-11-21
+**Version:** 1.1 · 2026-12-11 (mid-term update: router revised, structured RLM, Layer 2 MVP, judgment structure)
 
 Related: [Literature Review](LITERATURE_REVIEW.md) · [System Design](SDS.md) · [Test Plan](TEST_PLAN.md) · [Decisions](DECISIONS.md) · [Implementation Plan](IMPLEMENTATION_PLAN.md)
 
@@ -97,12 +97,16 @@ Priority: **M** must (needed for the system to meet its purpose), **S** should, 
 | FR-12 | Remove any claim whose cited sources were not retrieved, or do not exist in the corpus. | M | 4, 6 |
 | FR-13 | Check that each cited passage supports its claim; remove unsupported claims and mark partly supported ones. | M | 6 |
 | FR-14 | Say so when nothing relevant is found, instead of answering from general knowledge. | M | 6 |
-| FR-15 | Route look-up and short questions to a single model call, and complex questions to the RLM (D-006). | M | 5 |
+| FR-15 | Route each question to the pipeline measured best for it: a single call for single questions, the split route for multi-part questions, the RLM only where it has been shown to beat the single call (D-006, revised by D-010). | M | 5 |
 | FR-16 | Run the RLM root model with the question and case papers held as REPL variables, with retrieval tools and sub-calls available (D-007). | M | 5 |
 | FR-17 | Store the full trace of each run: route, root turns, executed code, tool calls, sub-call prompts and answers. | M | 5 |
 | FR-18 | Stop a run that exceeds its step, sub-call, token or time budget, and mark the partial brief as incomplete. | S | 5 |
 | FR-34 | Record the amendment history of every statute unit (what changed, by which instrument, on which date) and which sets of rules replaced others, from the official texts. | M | 1 |
 | FR-35 | For each judgment cited in a brief, state which version of each provision it applied (by decision date), every later change with its date, and the later judgments that applied the new wording, or that none has; the model's view of whether the change would alter the result is shown labelled as opinion, not authority. | M | 4 |
+| FR-36 | Answer a multi-part question part by part: retrieve and answer each part as its own queued job, then join the answers in one call whose claims are checked against every part's sources, and keep any part the join leaves out (D-010). | M | 5 |
+| FR-37 | For long case papers, read every part of the papers in queued sub-calls, search for each issue they raise, and write the brief from the digest and the sources found (structured RLM, D-012). | S | 5 |
+| FR-38 | For every judgment, record its sections (facts, arguments, reasons, decision), each side's arguments, and for every case it cites whether the court followed, distinguished or did not follow it, or which side's counsel cited it, keeping the sentence each label comes from (D-013). | M | 2 |
+| FR-39 | Generate a case analysis document from the judge's remarks at a hearing: the remarks verbatim, a cited brief on the points raised, the next hearing date, and the list of sources. | M | 9 |
 
 ### 3.3 Distributed execution
 
@@ -176,16 +180,28 @@ Latency is not a requirement beyond completing within the run budget: correctnes
 
 ---
 
-## 6. Requirement status at mid-term
+## 6. Requirement status at mid-term (2026-12-11)
+
+Measured results are in `reports/mideval_status.md`; each report gives the command that reproduces it.
 
 | Requirement | Status |
 |---|---|
-| FR-1 to FR-9 | Implemented and tested (corpus build) |
-| FR-10 | Implemented: keyword, graph and fusion tested; embedding search implemented, awaiting the model server for measurement |
-| FR-11, FR-12 | Implemented in the baseline pipeline; tested with a stub model and verified live on Qwen3-8B over 28 judgments (`reports/baseline_verification.md`) |
-| FR-34, FR-35 | Implemented and tested: amendment history from ESTACODE and Pakistan Code footnotes; law-change notes and labelled opinion in the brief |
-| FR-16, FR-17, FR-18 | Implemented and tested: RLM loop, sandboxed REPL, legal tools, run trace, budgets |
-| FR-19, FR-20, FR-24 | Implemented and tested on one laptop: job queue with leases, retries and priorities; local workers |
-| FR-13 to FR-15, FR-21 to FR-23, FR-25 to FR-33 | Designed (SDS); scheduled in Implementation Plan Phases 5 to 9 |
-| NFR-1, NFR-12, NFR-15 | In place (citation existence check, documented commands, CI) |
-| NFR-3 | Measured at 28 judgments (see `reports/retrieval_baseline.md`); to be re-measured at full size |
+| FR-1 to FR-9, FR-34 | Implemented and tested: 24,113 judgments (FST 2,176, referred 1,907, Supreme Court 20,030), 473 statute units, 453 amendments; quality report on every build |
+| FR-10 | Implemented and measured: BM25, dense (Qwen3-Embedding-0.6B), fusion and graph; 2,000-query leave-one-out evaluation (`reports/retrieval_tuning.md`) |
+| FR-11, FR-12, FR-35 | Implemented; measured live on 100 random FST judgments and 100 long case files |
+| FR-13, FR-14 | Not yet: the passage-level support check (verifier) is FYDP-II work; FR-12's source check is in place |
+| FR-15, FR-36 | Implemented and tested (router, split route); measured on multi-part questions from FST headnotes |
+| FR-16 to FR-18 | Implemented (free-form RLM); kept behind a flag after measuring below the single call (D-010) |
+| FR-37 | Implemented and measured on 100 long case files (D-012) |
+| FR-38 | Implemented (rule-based, D-013): 98% of FST citations located; arguments found in 1,665 of 2,176 FST judgments |
+| FR-19, FR-20, FR-24 | Implemented and tested: job queue with leases, retries, priorities; hub over HTTP with trusted devices; reassignment when a device leaves |
+| FR-21, FR-23 | Partly: devices are added with a token from the command line (not yet a pairing code in the interface); the app's Cluster tab lists devices and which worker ran each job |
+| FR-22 | Not yet: workers are expected to run the same model files (fetched from the same pinned list) |
+| FR-25, FR-26, FR-29 | Not yet: the app runs for one user on the hub (`127.0.0.1`) |
+| FR-27 | Partly: case papers as pasted text or .txt upload; PDF/DOCX/OCR not yet |
+| FR-28 | Implemented in the app: each source opens with its text; a cited judgment shows its graph links, arguments and later treatment |
+| FR-30, FR-39 | MVP implemented: hearings with dates and the judge's remarks, next and previous hearing per case, 7-day view, analysis document from the remarks (bench, directions types and lawyer's assessment fields not yet) |
+| FR-31 to FR-33 | Not yet: reminders and background research |
+| NFR-1, NFR-12, NFR-15 | In place (citation existence 100% in every run, documented commands, CI) |
+| NFR-3 | Met: graph-augmented retrieval beats keyword-only retrieval and the popularity control at full corpus size |
+| NFR-4, NFR-11 | Reassignment tested in code and in a one-laptop rehearsal through the hub; two-laptop measurement pending |

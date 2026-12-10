@@ -132,3 +132,16 @@ class Retriever:
             weighted = [(c.id, 1 / (rank + 1)) for rank, c in enumerate(cases)]
             extra = [[u for u, _ in self.graph.provisions_from_judgments(weighted)]]
         return self._rank(lists, extra, k, self.graph_weight)
+
+
+def build_retriever(corpus: Corpus, graph: CorpusGraph, mode: str = "bm25+graph",
+                    embed_url: str | None = None) -> Retriever:
+    """The retriever for ``mode``. Dense modes search statutes and the fst and referred
+    judgments (the cached index); BM25 still covers every collection."""
+    index = embedder = None
+    if "dense" in mode or mode.startswith("hybrid"):
+        from .dense import QWEN3_QUERY_PREFIX
+        embedder = HttpEmbedder(embed_url or "http://127.0.0.1:8081", "embedding",
+                                query_prefix=QWEN3_QUERY_PREFIX)
+        index = VectorIndex.build(corpus, embedder, corpus.path.parent, ("fst", "referred"))
+    return Retriever(corpus, graph, index, embedder, mode=mode)

@@ -170,3 +170,78 @@ Decisions that are expensive to change later. New entries go at the bottom. Past
 **Why not the others:** An empty `context` makes the RLM a worse baseline. The fine-tune is still the target, and each of these changes is kept small so the fine-tune can be run with and without them.
 **Consequences:** About 4 times the baseline's time per brief on one laptop; the sub-calls are what more laptops share (H2). These are deviations from the upstream scaffold and are listed in `fstlegal/rlm/prompts.py`.
 **Revisit if:** The RLM fine-tune is running; then compare it with and without these changes.
+
+---
+
+## D-010: Router revised: split multi-part questions; RLM off by default
+**Date:** 2026-12-10 · **Status:** Accepted (revises D-006)
+
+**Context:** D-006 sent complex questions to the RLM. Measured since then (`docs/reports/rlm_vs_baseline.md`): the RLM with base Qwen3-8B cites 0.10 of the gold provisions against the baseline's 0.27–0.42, takes about 4 times as long, and makes 0–0.8 sub-calls per question, so it does not split work across laptops. The community RLM fine-tune gave no answer on 70 of 76 runs. The RLM paper reports gains only on inputs far longer than ours, with a model trained on the exact scaffold; Adaptive-RAG (Jeong et al., NAACL 2024) routes by query complexity to fixed multi-step strategies instead.
+
+| Option | Good | Bad | Effort |
+|---|---|---|---|
+| Keep D-006 (complex → RLM) | Matches the proposal text | Sends the hardest questions to the weakest path | None |
+| Split route: each part retrieved and answered as its own queued job, then one synthesis call | Small calls suit an 8B model in 8k; parts are independent jobs, so other laptops can take them | One more call per question; synthesis can run long | Medium |
+| Drop routing; always baseline | Simplest | Multi-part questions get one retrieval for several issues | None |
+
+**Decision:** Rule-based router (`fstlegal/pipeline/router.py`): numbered or several question-marked parts go to the split route; everything else to the baseline. The RLM route exists behind a flag and stays off until it beats the baseline on the long-input set. The synthesis call sees only the parts' claims and source labels, and its output is checked against the merged sources like any brief; if it is cut off, the parts' claims are kept as they are.
+**Why:** It keeps every route at its best measured option, and keeps the distributed-sub-call design (D-001) in use with a pipeline that works.
+**Why not the others:** D-006's RLM route currently lowers quality. Always-baseline gives up the decomposition that multi-part questions need.
+**Consequences:** `fstlegal/eval/multipart_check.py` measures one call against the split route on two-question prompts from FST headnotes. The RLM stays the subject of FYDP-II work (scaffold match, quantisation).
+**Revisit if:** The RLM beats the baseline on the long-input set, or the split route does not beat one call on multi-part prompts.
+
+---
+
+## D-011: Layer 2 case records in SQLite, not PostgreSQL
+**Date:** 2026-12-10 · **Status:** Accepted
+
+**Context:** The proposal names PostgreSQL for case and hearing records. The rest of the system (corpus, job queue, device registry) is SQLite files on the hub. Layer 2 serves one lawyer or one office on one machine.
+
+| Option | Good | Bad | Effort |
+|---|---|---|---|
+| PostgreSQL | Many concurrent writers; what the proposal names | A server to install, secure and back up on every deployment | Medium |
+| SQLite file (`data/workflow/cases.db`) | No server; one file to back up; same as the rest of the system | One writer at a time | Low |
+
+**Decision:** SQLite, through `fstlegal/workflow/store.py`, whose small interface (cases, hearings, documents) could be moved to PostgreSQL without changing its callers.
+**Why:** It fits the single-office, offline deployment and adds nothing to install.
+**Why not the others:** PostgreSQL's concurrency is not needed at this scale.
+**Consequences:** The file is excluded from git (`.gitignore`), like the device registry.
+**Revisit if:** Several staff need to edit the same case records at once from different machines.
+
+---
+
+## D-012: Structured RLM: the recursive pattern with a fixed program
+**Date:** 2026-12-10 · **Status:** Accepted (experimental until the long-input results are in)
+
+**Context:** The free-form RLM (D-007, D-009) needs the root model to write the program that slices the input and makes sub-calls. Qwen3-8B does not: 0–0.8 sub-calls per question, gold provision recall 0.10–0.11 against the baseline's 0.27–0.57. The community fine-tune trained for this answered 6 of 76 runs. Fine-tuning our own is not feasible in the time: no trajectories to train on, no stronger offline model to distil from, and QLoRA of an 8B model is at the edge of a 6 GB card.
+
+| Option | Good | Bad | Effort |
+|---|---|---|---|
+| Keep the free-form RLM, tune prompts | Closest to the paper | Months of prompt work with no sign of progress | High |
+| Fine-tune or distil a root model | The paper's route | No data, no teacher, no time on this hardware | Very high |
+| Fixed program, model does the reading: split the papers, read each part in a queued sub-call, search the graph for each issue found, write the brief from the digest | Keeps the RLM's ideas (input held outside the window, sub-calls over slices, programmatic aggregation); each call is a small task an 8B model does well; sub-calls are jobs other laptops can take | The model no longer chooses its strategy | Low |
+
+**Decision:** `fstlegal/rlm/structured.py`. Parts of 7,000 characters (up to 12, evenly spread for longer files) are read by queued sub-calls that return facts, issues and named provisions as JSON. The three issues raised most often are each searched with graph RAG; their top provisions and cases join the question's sources. One final call writes the brief from the digest of every part and those sources, and the brief is checked like any other.
+**Why:** The baseline sees only the first 9,000 characters of the case papers; this reads all of them, and searches for every issue they raise, not only the question.
+**Why not the others:** See the table.
+**Consequences:** Measured on 100 long FST case files against the LLM alone, vanilla RAG and graph RAG (`docs/reports/long_*.json`). Becomes the router's route for long papers if it wins.
+**Revisit if:** A root model that writes good decomposition code fits the hardware, or it loses on long inputs.
+
+---
+
+## D-013: Judgment structure from the judgments' own wording (Objective 2, first part)
+**Date:** 2026-12-10 · **Status:** Accepted
+
+**Context:** Objective 2 asks for section segmentation, each side's arguments, and how cited cases were treated. A trained segmenter (HiCoBERT, LeJA) needs labelled Pakistani judgments we do not have; running the 8B model over 24k judgments would take days of GPU time. Pakistani service judgments are formulaic: counsel "contended", "argued", "placed reliance on"; the court writes "we have heard", "reliance is placed on", "distinguishable".
+
+| Option | Good | Bad | Effort |
+|---|---|---|---|
+| Train a segmenter | Best coverage | No labelled data; weeks | High |
+| LLM over every judgment | Handles any wording | Days of GPU; unchecked output at scale | High |
+| Rules on the judgments' wording, every claim traceable to a sentence | Minutes on a CPU; every label shows the sentence it came from | Misses unusual wording, mostly in old judgments | Low |
+
+**Decision:** `fstlegal/corpus/structure.py`, written to `data/build/structure.db`: sections (facts, arguments, reasons, decision), argument sentences with the side that made them, and for each citation edge the sentence citing the case, labelled as cited by the appellant or the department, followed, distinguished, not followed, or referred to. The app shows a cited judgment's arguments and how later judgments treated it.
+**Why:** It delivers the core of Objective 2 (arguments raised, and how precedent was treated) with a visible source sentence for every label.
+**Why not the others:** See the table; the LLM route remains the way to fill the gaps.
+**Consequences:** Coverage at first build: 98% of FST citations located in the text; arguments found in 1,665 of 2,176 FST judgments; a reasoning section in 841. The labels are not yet used by the brief pipeline (kept out of the 2026-12-10 evaluation runs so their results stay comparable).
+**Revisit if:** A labelled sample shows low precision, or the LLM is used to label what the rules miss.
