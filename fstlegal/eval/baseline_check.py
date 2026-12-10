@@ -25,6 +25,8 @@ import time
 from pathlib import Path
 from statistics import mean
 
+from ..cluster.queue import JobQueue
+from ..cluster.worker import Worker
 from ..llm.client import ChatClient
 from ..pipeline import closed_book
 from ..pipeline.baseline import SECTIONS, answer
@@ -33,6 +35,7 @@ from ..retrieval.hybrid import MODES
 from ..retrieval.hybrid import build_retriever as make_retriever
 from ..retrieval.store import Corpus
 from ..rlm.engine import local_rlm
+from ..rlm.structured import StructuredRLM
 
 LONG_CHARS = 15_000
 
@@ -54,11 +57,18 @@ def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool =
     retriever = make_retriever(corpus, graph, mode, embed_url)
     llm = ChatClient(server)
     rlm, pool = local_rlm(server) if pipeline == "rlm" else (None, [])
+    srlm = None
+    if pipeline == "srlm":  # structured RLM (D-012): parts read by queued sub-calls
+        queue = JobQueue()
+        pool = [Worker(queue, ChatClient(server), "local-1").start()]
+        srlm = StructuredRLM(corpus, retriever, llm, queue)
     resolver = closed_book.Resolver(corpus) if pipeline == "closed" else None
     rows = []
     ids = corpus.judgment_ids_with_questions("fst")
     if long:
-        ids = [j for j in ids if len(case_file(corpus.judgment(j))) >= LONG_CHARS]
+        # long case file, and at least one applied provision to score against
+        ids = [j for j in ids if len(case_file(corpus.judgment(j))) >= LONG_CHARS
+               and any(u in graph.units_with_text for u in graph.provisions_applied(j))]
     if sample:  # a random, repeatable pick across all years, not the lowest IDs
         ids = sorted(random.Random(seed).sample(ids, min(sample, len(ids))))
     for jid in ids[:limit]:
@@ -67,7 +77,13 @@ def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool =
         gold = {u for u in graph.provisions_applied(jid) if u in graph.units_with_text}
         start = time.perf_counter()
         extra = {}
-        if rlm:
+        if srlm:
+            result = srlm.run(question, papers, exclude={jid})
+            brief = result.brief
+            extra = {"parts": result.parts, "issues": result.issues, "status": result.status,
+                     "reason": result.reason, "subcalls": result.subcalls,
+                     "tokens": result.tokens}
+        elif rlm:
             result = rlm.run(question, {"case_file": papers} if papers else None,
                              exclude={jid})
             brief = result.brief
@@ -121,6 +137,9 @@ def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool =
         "mean_seconds": mean(r["seconds"] for r in rows),
         "mean_tokens": mean(r["tokens"] for r in rows),
     }
+    if srlm:
+        summary |= {"mean_parts": mean(r["parts"] for r in rows),
+                    "mean_subcalls": mean(r["subcalls"] for r in rows)}
     if rlm:
         summary |= {"completed": sum(r["status"] == "complete" for r in rows),
                     "mean_turns": mean(r["turns"] for r in rows),
@@ -136,7 +155,8 @@ def main() -> None:
     parser.add_argument("--sample", type=int, help="a random N judgments (see --seed)")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--server", default="http://127.0.0.1:8080")
-    parser.add_argument("--pipeline", choices=("baseline", "closed", "rlm"), default="baseline")
+    parser.add_argument("--pipeline", choices=("baseline", "closed", "rlm", "srlm"),
+                        default="baseline")
     parser.add_argument("--long", action="store_true", help="add a long case file to each question")
     parser.add_argument("--retrieval", choices=MODES, default="bm25+graph",
                         help="retrieval mode; a mode without +graph is vanilla RAG")

@@ -207,3 +207,22 @@ Decisions that are expensive to change later. New entries go at the bottom. Past
 **Why not the others:** PostgreSQL's concurrency is not needed at this scale.
 **Consequences:** The file is excluded from git (`.gitignore`), like the device registry.
 **Revisit if:** Several staff need to edit the same case records at once from different machines.
+
+---
+
+## D-012: Structured RLM: the recursive pattern with a fixed program
+**Date:** 2026-12-10 · **Status:** Accepted (experimental until the long-input results are in)
+
+**Context:** The free-form RLM (D-007, D-009) needs the root model to write the program that slices the input and makes sub-calls. Qwen3-8B does not: 0–0.8 sub-calls per question, gold provision recall 0.10–0.11 against the baseline's 0.27–0.57. The community fine-tune trained for this answered 6 of 76 runs. Fine-tuning our own is not feasible in the time: no trajectories to train on, no stronger offline model to distil from, and QLoRA of an 8B model is at the edge of a 6 GB card.
+
+| Option | Good | Bad | Effort |
+|---|---|---|---|
+| Keep the free-form RLM, tune prompts | Closest to the paper | Months of prompt work with no sign of progress | High |
+| Fine-tune or distil a root model | The paper's route | No data, no teacher, no time on this hardware | Very high |
+| Fixed program, model does the reading: split the papers, read each part in a queued sub-call, search the graph for each issue found, write the brief from the digest | Keeps the RLM's ideas (input held outside the window, sub-calls over slices, programmatic aggregation); each call is a small task an 8B model does well; sub-calls are jobs other laptops can take | The model no longer chooses its strategy | Low |
+
+**Decision:** `fstlegal/rlm/structured.py`. Parts of 7,000 characters (up to 12, evenly spread for longer files) are read by queued sub-calls that return facts, issues and named provisions as JSON. The three issues raised most often are each searched with graph RAG; their top provisions and cases join the question's sources. One final call writes the brief from the digest of every part and those sources, and the brief is checked like any other.
+**Why:** The baseline sees only the first 9,000 characters of the case papers; this reads all of them, and searches for every issue they raise, not only the question.
+**Why not the others:** See the table.
+**Consequences:** Measured on 100 long FST case files against the LLM alone, vanilla RAG and graph RAG (`docs/reports/long_*.json`). Becomes the router's route for long papers if it wins.
+**Revisit if:** A root model that writes good decomposition code fits the hardware, or it loses on long inputs.
