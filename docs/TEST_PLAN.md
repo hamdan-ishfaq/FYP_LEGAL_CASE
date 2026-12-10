@@ -1,7 +1,7 @@
 # Test Plan
 
 **System:** FST Case-Preparation Assistant
-**Version:** 1.0 · 2026-11-21
+**Version:** 1.1 · 2026-12-11 (mid-term update)
 
 Requirements: [SRS](SRS.md) · Design: [SDS](SDS.md)
 
@@ -76,9 +76,9 @@ Status: **Pass** (automated and passing), **Planned** (designed, phase not built
 
 | ID | Requirement | Test | Status |
 |---|---|---|---|
-| TC-31 | FR-19 | Two workers never claim the same job (concurrent claim test) | Pass: `test_queue.py::test_batch_is_shared_across_workers` (local workers; remote workers in Phase 7) |
-| TC-32 | FR-20, NFR-11 | A job whose worker stops heartbeating returns to the queue and the run completes | Pass at queue level: `test_queue.py::test_expired_lease_is_requeued_and_late_result_refused`, `::test_heartbeat_keeps_the_lease`, `::test_job_fails_after_max_attempts`; unplugging a laptop waits for Phase 7 |
-| TC-33 | FR-21, NFR-13 | A new laptop joins with the pairing code in at most two interface steps | Planned (Phase 7) |
+| TC-31 | FR-19 | Two workers never claim the same job (concurrent claim test) | Pass: `test_queue.py::test_batch_is_shared_across_workers`; remote workers over HTTP: `test_hub.py` (real socket round trip) |
+| TC-32 | FR-20, NFR-11 | A job whose worker stops heartbeating returns to the queue and the run completes | Pass: `test_queue.py` lease tests; `test_hub.py` (a silent or revoked device's jobs are returned, and it cannot complete another device's or the hub's own jobs); one-laptop rehearsal through the hub (`reports/cluster_rehearsal.json`); unplugging a second laptop: pending |
+| TC-33 | FR-21, NFR-13 | A new laptop joins with the pairing code in at most two interface steps | Partly: a trusted device joins with a token from `hub add-device` (`test_hub.py`); interface pairing planned |
 | TC-34 | FR-22 | A worker with a different model hash is refused; one with an old corpus updates first | Planned (Phase 7) |
 | TC-35 | FR-24 | An interactive job is claimed before a queued background job | Pass: `test_queue.py::test_interactive_jobs_go_first` |
 | TC-36 | NFR-7 | After jobs finish, a worker's disk holds no job text | Planned (Phase 7) |
@@ -95,6 +95,17 @@ Status: **Pass** (automated and passing), **Planned** (designed, phase not built
 | TC-42 | FR-32, FR-33 | With the clock moved forward, the reminder appears on the right day with research attached | Planned (Phase 9) |
 | TC-43 | NFR-14 | The full scenario runs with the internet disconnected | Planned (Phase 11) |
 
+### 2.5 Added at mid-term (FR-15, FR-36 to FR-39)
+
+| ID | Requirement | Test | Status |
+|---|---|---|---|
+| TC-50 | FR-15, FR-36 | Numbered and question-marked parts are split, a lead-in dropped, a single question not split; long papers go to the RLM only when enabled | Pass: `test_router.py` |
+| TC-51 | FR-36 | Parts run as queued jobs; the joined brief keeps only labels some part was given; a part the join leaves out gets its own findings back; a cut-off join keeps the parts | Pass: `test_router.py` |
+| TC-52 | FR-37 | The papers are read in overlapping parts covering the whole text (evenly spread past 12 parts); issues ranked by how many parts raise them; each issue searched; the brief checked | Pass: `test_structured.py` |
+| TC-53 | FR-38 | The side of an argument comes from the party named before the verb, follow-on sentences keep it; sections split at arguments and reasons; a citation is labelled by counsel or by the court's words | Pass: `test_structure.py` |
+| TC-54 | FR-30, FR-39 | Previous and next hearing per case; 7-day window; closed cases hidden; bad dates refused; the analysis document quotes the remarks, gives the next hearing and lists the sources; a hearing of another case is refused | Pass: `test_workflow.py` |
+| TC-55 | Security | Model output is shown as text, never as HTML, in the app | Review: `app/streamlit_app.py` uses `st.text`/`st.caption` for claims |
+
 ---
 
 ## 3. Evaluation
@@ -107,6 +118,8 @@ Status: **Pass** (automated and passing), **Planned** (designed, phase not built
 | E2 Outcome | Facts of non-truncated judgments without the ruling | Whether controlling provisions and similar decided cases are found |
 | E3 Lawyer | Questions written and graded by practising lawyers | Usefulness, correctness, completeness |
 | E4 Adversarial | Questions about provisions or citations that do not exist | Abstention |
+| E5 Long case files | 100 random FST judgments whose own text before the order is 15,000+ characters, given as case papers; gold = provisions applied | LLM alone vs vanilla RAG vs graph RAG vs graph RAG + structured RLM |
+| E6 Multi-part | The first two headnote questions of an FST judgment as one numbered prompt | One call vs the split route |
 
 ### 3.2 Metrics and claims
 
@@ -121,7 +134,7 @@ Every result is saved with the corpus hash, model hash and command that produced
 
 ### 3.3 Results so far
 
-Leave-one-out retrieval at 28 judgments ([reports/retrieval_baseline.md](reports/retrieval_baseline.md)): recall@10 BM25 0.216, dense 0.191, hybrid 0.245, hybrid + graph 0.376, BM25 + graph 0.533, popularity control 0.504. With the ESTACODE rules added, keyword + graph retrieval now passes the control on recall@10 (also without the near-universal STA s.4: 0.290 vs 0.252), though the control still ranks its hits higher (MRR). The test is re-run at full corpus size.
+All mid-term results, with the command for each, are collected in [reports/mideval_status.md](reports/mideval_status.md). Retrieval (E1, 2,000 queries from 606 judgments): recall@10 BM25 0.240, dense 0.209, hybrid 0.239, BM25 + graph 0.677, hybrid + graph 0.685, popularity control 0.550 ([reports/retrieval_tuning.md](reports/retrieval_tuning.md)).
 
 ---
 
@@ -183,3 +196,7 @@ Leave-one-out retrieval at 28 judgments ([reports/retrieval_baseline.md](reports
 | NFR-13 | TC-33 |
 | NFR-14 | TC-43 |
 | NFR-15 | CI |
+| FR-36 | TC-50, TC-51 |
+| FR-37 | TC-52 |
+| FR-38 | TC-53 |
+| FR-39 | TC-54 |
