@@ -30,6 +30,7 @@ are removed.
 | Long case files, found (100 judgments) | 0.395 | 0.547 | **0.642** | 0.631 |
 | Long case files, claims removed | 73.9% | 16.2% | 13.9% | 16.3% |
 | Long case files, seconds per answer | 50 | 53 | 50 | 95 |
+| Two-part questions, found (97): one call / split route | — | — | 0.486 / **0.561** | — |
 
 - **Graph RAG beats vanilla RAG** by 2.5 times on short questions and by 0.10 on long files
   (better on 25 judgments, worse on 6). Every answer's citations point to real sources.
@@ -40,7 +41,9 @@ are removed.
   stays the default route (`long_inputs.md`).
 - **Cluster:** the split route's sub-questions ran as jobs taken by a device through the hub
   over HTTP (6 of 6 jobs, `cluster_rehearsal.json`). The second-laptop run is pending.
-- **Multi-part questions:** see `multipart.json` (single call against the split route).
+- **Multi-part questions** (97 two-part prompts): the split route cites 0.561 of the correct
+  provisions against 0.486 for one call, with 0.2% of claims removed against 10.7%, at three
+  times the cost; better on 26 prompts, worse on 14 (`multipart.md`).
 
 ## Deviations from the proposal, and why
 
@@ -62,3 +65,13 @@ are removed.
 5. Model-generated summaries for the 1,156 FST judgments without a headnote, marked as such.
 6. A UI review with the field contact (Director Legal, National Savings), and a lawyer-scored sample.
 7. Provenance: the 45 proxy-fetched FST pages must be excluded or disclosed (see `docs/HANDOFF.md`).
+
+## Headnotes: decision
+
+1,156 FST judgments (mostly before 2000) have no headnote. Headnotes are used for the
+evaluation questions and as extra searchable text; retrieval finds those judgments through
+their full text and the graph already. The 1,020 with headnotes give enough evaluation
+questions (results above use 100 to 2,000). So generating the missing ones is not needed for
+the mid-term; it is deferred. If done, model-written summaries are marked as such and never
+used as evaluation gold. A trial of model-written summaries ("agent summary") on a few
+judgments, compared with the real headnote, is the next step.
