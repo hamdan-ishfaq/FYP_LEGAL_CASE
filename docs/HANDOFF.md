@@ -21,9 +21,10 @@
 | `testing/baseline-headnotes` | Baseline check on 100 random judgments (`baseline_headnotes.json`) |
 | `testing/rlm-community-headnotes` | Fine-tuned RLM run log (70 of 76 no answer) |
 | `testing/retrieval-dense-headnotes` | Dense/hybrid retrieval results, `retrieval_tuning.md` |
+| `merge-design-docs` (after 2026-12-11) | All the branches below merged; 233 tests pass |
 | `testing/mideval-features` | Router + split route, Layer 2, Streamlit app, structured RLM, Objective 2 structure, updated SRS/SDS/test plan, this file; mid-term results |
 
-To do: merge the three result branches and `testing/mideval-features` into `merge-design-docs`.
+All four were merged into `merge-design-docs` on 2026-12-11; repeat the merge after new work.
 
 ## Running it
 
@@ -58,8 +59,16 @@ streamlit run app/streamlit_app.py --server.address 127.0.0.1
 
 ## Results
 
-See `docs/reports/mideval_status.md`. Raw files: `docs/reports/*.json` (a `.partial.json`
-means the run was stopped at its deadline and holds the rows it finished).
+Full table: `docs/reports/mideval_status.md`; details in `long_inputs.md`,
+`graphrag_vs_vanilla.md`, `multipart.md`. In short (Qwen3-8B, correct provisions cited):
+
+- Short questions (100): LLM alone 0.075, vanilla RAG 0.167, graph RAG 0.421.
+- Long case files (100): LLM alone 0.395, vanilla 0.547, graph RAG 0.642, graph RAG +
+  structured RLM 0.631 (ties graph RAG at 2x cost; beats the LLM alone on 50, loses on 6).
+- Two-part questions (97): one call 0.486, split route 0.561 (better 26, worse 14).
+- Cluster rehearsal through the hub on one laptop: 6/6 jobs done by the device.
+
+The overnight chain is `scripts/mideval_runs.sh` (logs were in `/tmp/mideval/`).
 
 ## Next steps, in order
 
@@ -76,10 +85,11 @@ means the run was stopped at its deadline and holds the rows it finished).
 3. Slides and a demo script from `mideval_status.md`.
 4. Use the Objective 2 labels in the brief (e.g. "followed in N later judgments,
    distinguished in M") — only after the comparison runs, so results stay comparable.
-5. Headnote gap (1,156 FST judgments, mostly pre-2000): see the decision in
-   `mideval_status.md`; model-written summaries must be marked as such and never used as
-   the answer key.
-6. FYDP-II: verifier (FR-13/14), authentication and matters (FR-25/26), PDF/OCR (FR-27),
+5. Headnote gap (1,156 FST judgments): deferred (decision in `mideval_status.md`). Next:
+   an "agent summary" trial on about 5 judgments that do have a headnote; generate a
+   summary with the model and compare it with the real one before deciding to fill the gap.
+6. Hand-check about 50 Objective 2 labels for an accuracy figure.
+7. FYDP-II: verifier (FR-13/14), authentication and matters (FR-25/26), PDF/OCR (FR-27),
    reminders (FR-31 to 33), RLM fine-tune or scaffold match.
 
 ## Open decision for the owner
