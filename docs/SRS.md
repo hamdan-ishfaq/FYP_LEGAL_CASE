@@ -1,7 +1,7 @@
 # Software Requirements Specification
 
 **System:** FST Case-Preparation Assistant: an on-premise legal analysis tool for Federal Service Tribunal practice, using a knowledge graph and distributed recursive language models.
-**Version:** 1.1 · 2026-12-11 (mid-term update: router revised, structured RLM, Layer 2 MVP, judgment structure)
+**Version:** 1.2 · 2026-12-13 (browser app and its security requirements added; 1.1, 2026-12-11: router revised, structured RLM, Layer 2 MVP, judgment structure)
 
 Related: [Literature Review](LITERATURE_REVIEW.md) · [System Design](SDS.md) · [Test Plan](TEST_PLAN.md) · [Decisions](DECISIONS.md) · [Implementation Plan](IMPLEMENTATION_PLAN.md)
 
@@ -107,6 +107,7 @@ Priority: **M** must (needed for the system to meet its purpose), **S** should, 
 | FR-37 | For long case papers, read every part of the papers in queued sub-calls, search for each issue they raise, and write the brief from the digest and the sources found (structured RLM, D-012). | S | 5 |
 | FR-38 | For every judgment, record its sections (facts, arguments, reasons, decision), each side's arguments, and for every case it cites whether the court followed, distinguished or did not follow it, or which side's counsel cited it, keeping the sentence each label comes from (D-013). | M | 2 |
 | FR-39 | Generate a case analysis document from the judge's remarks at a hearing: the remarks verbatim, a cited brief on the points raised, the next hearing date, and the list of sources. | M | 9 |
+| FR-40 | Provide a browser app on the lawyer's laptop with four pages: Research (question, optional case papers, route, cited brief with its sources and each cited judgment's graph links, arguments and treatment), Cases (hearings, remarks, analysis), Cluster (devices and jobs by worker) and Results. Long model calls run as background tasks the page polls. | M | 8 |
 
 ### 3.3 Distributed execution
 
@@ -159,6 +160,7 @@ Priority: **M** must (needed for the system to meet its purpose), **S** should, 
 | NFR-13 | Usability | Adding a worker takes at most two steps in the interface. | Usability walkthrough |
 | NFR-14 | Offline | The system runs with the network cable unplugged from the internet (LAN only). | Offline end-to-end test |
 | NFR-15 | Maintainability | Code passes lint and unit tests on every push. | CI status |
+| NFR-16 | Security | The browser app listens only on 127.0.0.1, answers only to its own host name (no DNS rebinding), accepts state-changing requests only as JSON from its own origin, sends a strict Content-Security-Policy with frame and sniffing protections, loads no outside resources, and shows model output only as text. | `tests/test_webapp.py`; header review |
 
 Latency is not a requirement beyond completing within the run budget: correctness takes priority over speed (C4).
 

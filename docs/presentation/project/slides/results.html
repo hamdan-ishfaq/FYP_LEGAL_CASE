@@ -1,0 +1,18 @@
+<section id="results" class="tint" data-transition="fade">
+<p class="kicker">Results · Objective 6</p>
+<h2 class="title">On the same 100 judgments, our pipeline finds more of the law the tribunal applied</h2>
+<div style="display:grid;grid-template-columns:820px 820px;gap:24px">
+<div class="rule"><h3 class="sub">Long case files</h3><p class="note" style="margin-bottom:24px">the judgment’s own papers as input</p>
+<div style="display:flex;align-items:center;gap:20px;margin-bottom:18px"><p class="text" style="width:360px;">LLM alone</p><div style="width:300px"><div style="width:174px;height:28px;background:#BDB7AB"></div></div><p class="text" style="width:90px;">0.395</p></div>
+<div style="display:flex;align-items:center;gap:20px;margin-bottom:18px"><p class="text" style="width:360px;">Vanilla RAG + LLM</p><div style="width:300px"><div style="width:241px;height:28px;background:#BDB7AB"></div></div><p class="text" style="width:90px;">0.547</p></div>
+<div style="display:flex;align-items:center;gap:20px;margin-bottom:18px"><p class="text" style="width:360px;font-weight:600;color:#8E2A21">Graph RAG + RLM</p><div style="width:300px"><div style="width:278px;height:28px;background:#8E2A21"></div></div><p class="text" style="width:90px;font-weight:600;color:#8E2A21">0.631</p></div>
+<p class="note" style="margin-top:12px">Better than vanilla RAG on 26 files, worse on 10. Files over 35,000 characters: 0.296 / 0.487 / 0.619.</p></div>
+<div class="rule"><h3 class="sub">Short questions</h3><p class="note" style="margin-bottom:24px">the headnote’s legal question only</p>
+<div style="display:flex;align-items:center;gap:20px;margin-bottom:18px"><p class="text" style="width:360px;">LLM alone</p><div style="width:300px"><div style="width:33px;height:28px;background:#BDB7AB"></div></div><p class="text" style="width:90px;">0.075</p></div>
+<div style="display:flex;align-items:center;gap:20px;margin-bottom:18px"><p class="text" style="width:360px;">Vanilla RAG + LLM</p><div style="width:300px"><div style="width:73px;height:28px;background:#BDB7AB"></div></div><p class="text" style="width:90px;">0.167</p></div>
+<div style="display:flex;align-items:center;gap:20px;margin-bottom:18px"><p class="text" style="width:360px;font-weight:600;color:#8E2A21">Graph RAG + LLM</p><div style="width:300px"><div style="width:185px;height:28px;background:#8E2A21"></div></div><p class="text" style="width:90px;font-weight:600;color:#8E2A21">0.421</p></div>
+<p class="note" style="margin-top:12px">2.5 times vanilla RAG. Every citation in the RAG answers points to a real source.</p></div>
+</div>
+<div class="footer"><span>Score: share of the provisions the tribunal applied that the answer cites. The judgment is hidden from search.</span><span>7</span></div>
+<aside>How we measured: each test takes a real FST judgment, asks its own question (headnote), hides that judgment from search, and scores the answer by the provisions the tribunal actually applied. Same model, prompt, source budget and checker for every pipeline; 100 judgments at random (seed 1); retrieval alone on 2,000 queries (top-10 recall 0.239 vanilla, 0.685 graph). Claims removed for citing unseen sources on long files: LLM alone 73.9%, vanilla 16.2%, graph RAG + RLM 16.3%. Time per answer: 50 s, 53 s, 95 s. If asked: graph RAG with a single call scores 0.642 on long files; the RLM ties it overall (14 better, 17 worse) and is slightly ahead on the longest files (0.619 against 0.602). LLM alone on short questions answered on 28 judgments.</aside>
+</section>

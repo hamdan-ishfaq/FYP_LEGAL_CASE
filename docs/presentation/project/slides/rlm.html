@@ -1,0 +1,19 @@
+<section id="rlm" data-transition="fade">
+<p class="kicker">Committee question 5 · Why use an RLM, and where does it help?</p>
+<h2 class="title">The RLM reads a file too long for the model, one part at a time</h2>
+<div style="display:grid;grid-template-columns:760px 840px;gap:64px">
+<div>
+<p class="text" style="margin-bottom:28px">Our model holds about 12,000 tokens. A tribunal case file can run past 100,000 characters, so a single call sees only the start of it.</p>
+<p class="text">A recursive language model splits the file, reads each part in its own call, and keeps what matters (Zhang and Khattab, 2025). With an 8B model the free-form version failed (0.106), so we fixed its steps: read parts, list issues, search each issue, write the brief.</p>
+</div>
+<table class="t">
+<tr><th style="width:250px">Where</th><th>Evidence</th></tr>
+<tr><td>Long files</td><td>Files over 35,000 characters: 0.619, against 0.487 for vanilla RAG</td></tr>
+<tr><td>Whole file read</td><td>Facts and issues come from every part, not the first pages</td></tr>
+<tr><td>Parallel work</td><td>Each part is a separate job for the cluster</td></tr>
+<tr><td>Cost</td><td>About twice the time of one call (95 s against 53 s)</td></tr>
+</table>
+</div>
+<div class="footer"><span>Long-file test, 100 FST judgments: docs/reports/long_inputs.md</span><span>8</span></div>
+<aside>Committee question 5. Honest position: the structured RLM clearly beats the LLM alone (50 better, 6 worse) and vanilla RAG (26 better, 10 worse). It pays off on long files and gives the brief the facts and issues of the whole file, which our provision metric does not yet score. It costs about twice the time. On short files it adds little, so the router uses it only when papers are long. If asked about graph RAG with one call: 0.642 overall, the RLM ties it (0.631), and is slightly ahead on the longest files (0.619 against 0.602, not significant).</aside>
+</section>

@@ -1,0 +1,17 @@
+<section id="security" data-transition="fade">
+<p class="kicker">Committee question 6 · What security features does it have?</p>
+<h2 class="title">Security is built into each layer, not assumed from being offline</h2>
+<table class="t" style="font-size:24px">
+<tr><th style="width:330px">Control</th><th>What it does</th><th style="width:190px">Status</th></tr>
+<tr><td>Device tokens</td><td>One token per PC, stored only as a SHA-256 hash, bound to an address range, revocable at once</td><td>Built, tested</td></tr>
+<tr><td>Job ownership</td><td>A PC can return results only for jobs it leased; expired jobs go back to the queue</td><td>Built, tested</td></tr>
+<tr><td>Local-only app</td><td>Listens on 127.0.0.1; refuses other host names, form posts and cross-site requests</td><td>Built, tested</td></tr>
+<tr><td>Safe display</td><td>Strict content security policy; model output shown as text, never run as code</td><td>Built, tested</td></tr>
+<tr><td>Injection guard</td><td>Case papers reach the model marked as data, not instructions</td><td>Built</td></tr>
+<tr><td>Citation check</td><td>Claims citing a source that was not retrieved are removed</td><td>Built, tested</td></tr>
+<tr><td>Logins and access</td><td>User roles; each matter visible only to its lawyers; audit log</td><td>FYDP-II</td></tr>
+<tr><td>Encryption</td><td>TLS between PCs (traffic is plain HTTP on the LAN today); encrypted case store</td><td>FYDP-II</td></tr>
+</table>
+<div class="footer"><span>Tests: tests/test_hub.py, tests/test_queue.py, tests/test_webapp.py</span><span>11</span></div>
+<aside>Committee question 6. Do not rest on “it is offline”. Built: hashed device tokens with CIDR binding and instant revocation; lease ownership; the app binds to 127.0.0.1, rejects foreign Host headers (DNS rebinding) and cross-origin or form posts, sends a strict CSP, nosniff, frame denial and no-store; all model output is inserted as text (an XSS issue found in our own review was fixed this way); case papers are marked as data; unsupported claims are dropped; case data is kept out of git. Open gap, said plainly: the hub speaks HTTP on the LAN, so TLS is the first FYDP-II item, with logins, per-matter access, encryption at rest and an audit log.</aside>
+</section>

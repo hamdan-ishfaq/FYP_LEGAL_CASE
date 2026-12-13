@@ -22,7 +22,8 @@
 | `testing/rlm-community-headnotes` | Fine-tuned RLM run log (70 of 76 no answer) |
 | `testing/retrieval-dense-headnotes` | Dense/hybrid retrieval results, `retrieval_tuning.md` |
 | `merge-design-docs` (after 2026-12-11) | All the branches below merged; 233 tests pass |
-| `testing/mideval-features` | Router + split route, Layer 2, Streamlit app, structured RLM, Objective 2 structure, updated SRS/SDS/test plan, this file; mid-term results |
+| `testing/mideval-features` | Router + split route, Layer 2, Streamlit app, structured RLM, Objective 2 structure, updated SRS/SDS/test plan, this file; mid-term results; Objective 2 hand check |
+| `testing/mideval-ui` (2026-12-13) | Browser app (`fstlegal/webapp.py`, `app/web/static/`), structured RLM wired into the router, demo video `docs/demo/mvp_demo.mp4`, SRS/SDS/test plan 1.2; 238 tests pass |
 
 All four were merged into `merge-design-docs` on 2026-12-11; repeat the merge after new work.
 
@@ -39,8 +40,14 @@ CUDA_VISIBLE_DEVICES="" runtime/llama.cpp/b12588/llama-server \
   --port 8081 -c 8192 -ngl 0 --embedding --pooling last
 python -m fstlegal.corpus.structure        # once: data/build/structure.db (1 min, CPU)
 python scripts/demo_cases.py               # optional: three SAMPLE cases
-streamlit run app/streamlit_app.py --server.address 127.0.0.1
+FSTLEGAL_RETRIEVAL=hybrid+graph FSTLEGAL_EMBED=http://127.0.0.1:8081 FSTLEGAL_HUB_PORT=8000 \
+  python -m fstlegal.webapp                 # the app: http://127.0.0.1:8501
+# (the older Streamlit app still runs: streamlit run app/streamlit_app.py --server.address 127.0.0.1)
 ```
+
+To show a trusted worker in the Cluster page: `python -m fstlegal.cluster.hub add-device worker-b
+--cidr <range>` (prints the token once), then on that machine
+`FSTLEGAL_TOKEN=<token> python -m fstlegal.cluster.remote_worker --hub http://<hub-ip>:8000 --name worker-b`.
 
 `data/build/corpus.db` is built with `python -m fstlegal.corpus.build` (about 40 s).
 
@@ -55,7 +62,12 @@ streamlit run app/streamlit_app.py --server.address 127.0.0.1
 - Layer 2 (D-011): cases, hearings, remarks, analysis documents.
 - Cluster (D-005): in-memory job queue, hub HTTP API, trusted devices with tokens,
   remote worker, reassignment when a device leaves.
-- App: Research, My cases, Cluster, Results tabs.
+- App: browser app (FastAPI and one page, fonts bundled, works offline) with Research, Cases,
+  Cluster and Results pages; local-only with Host/Origin checks and a strict CSP (NFR-16).
+  Recorded walk-through: `docs/demo/mvp_demo.mp4` (1:30; the trusted worker in it runs on the
+  same laptop over HTTP).
+- Objective 2 hand check (60 labels, one reviewer): treatment 29/30, argument side 22/30
+  (`docs/reports/objective2_check.md`).
 
 ## Results
 
@@ -78,17 +90,17 @@ The overnight chain is `scripts/mideval_runs.sh` (logs were in `/tmp/mideval/`).
    `python -m fstlegal.cluster.hub add-device laptop-3050 --cidr <LAN>/24`, then
    `python scripts/cluster_check.py --port 8000 --wait-devices 1 --local-workers 1 --rounds 2
    --out docs/reports/cluster_two_laptops.json`. On the worker:
-   `python -m fstlegal.cluster.remote_worker --hub http://<hub-ip>:8000 --token <token>`.
+   `FSTLEGAL_TOKEN=<token> python -m fstlegal.cluster.remote_worker --hub http://<hub-ip>:8000 --name laptop-3050`.
    Unplug the worker mid-run to show its jobs returning. Open port 8000 on the hub's firewall
    for the LAN only.
-2. Merge the testing branches into `merge-design-docs`.
-3. Slides and a demo script from `mideval_status.md`.
+2. Mid defence (18 Dec 2026): slides are a claude.ai artifact (12 slides, speaker notes
+   hold the committee answers); re-record the cluster part of the demo with the 3050 laptop.
+3. A second team member re-marks the 60 Objective 2 labels in `objective2_sample.txt`.
 4. Use the Objective 2 labels in the brief (e.g. "followed in N later judgments,
    distinguished in M") — only after the comparison runs, so results stay comparable.
 5. Headnote gap (1,156 FST judgments): deferred (decision in `mideval_status.md`). Next:
    an "agent summary" trial on about 5 judgments that do have a headnote; generate a
    summary with the model and compare it with the real one before deciding to fill the gap.
-6. Hand-check about 50 Objective 2 labels for an accuracy figure.
 7. FYDP-II: verifier (FR-13/14), authentication and matters (FR-25/26), PDF/OCR (FR-27),
    reminders (FR-31 to 33), RLM fine-tune or scaffold match.
 

@@ -13,8 +13,8 @@ the question is answered.
 | 1 | Data pipeline | Done | 24,113 judgments (FST 2,176; referred 1,907; Supreme Court 20,030), 473 statute provisions from 9 acts and rules, 453 recorded amendments; `data/build/quality_report.md` |
 | 2 | Structuring: sections, entities, arguments, treatment of cited cases | Partly done (rule-based) | Headnotes for 1,020 FST judgments; outcome, bench, laws applied, citations. D-013: arguments by side in 1,665 of 2,176 FST judgments, reasons section in 841, each cited case labelled followed (575), distinguished (28), not followed, or cited by a side's counsel (98% of citations located). Legal principle per case and a measured accuracy figure remain |
 | 3 | GraphRAG + vector + metadata hybrid retriever | Done | BM25, dense (Qwen3-Embedding), RRF fusion, graph of 46,284 judgment→provision and 30,298 judgment→judgment links; `retrieval_tuning.md` |
-| 4 | Reasoning layer on a distributed cluster | Built; RLM experimental | Router (D-010) with a split route whose parts run as queued jobs on any trusted laptop; hub, trusted-device list, leases and reassignment tested (about 230 tests); one-laptop rehearsal through the hub. Structured RLM (D-012) reads whole case files through queued sub-calls: level with graph RAG on long files, well above the LLM alone. Second laptop: pending |
-| 5 | Layer 2: hearing notifier and analysis document | MVP done | Cases, next/previous hearings, 7-day view, judge's remarks, analysis document generated from the remarks with citations (`fstlegal/workflow/`, app tab "My cases") |
+| 4 | Reasoning layer on a distributed cluster | Built; RLM experimental | Router (D-010) with a split route whose parts run as queued jobs on any trusted laptop; hub, trusted-device list, leases and reassignment tested (238 tests pass); one-laptop rehearsal through the hub. Structured RLM (D-012) reads whole case files through queued sub-calls: level with graph RAG on long files, well above the LLM alone. Second laptop: pending |
+| 5 | Layer 2: hearing notifier and analysis document | MVP done | Cases, next/previous hearings, 7-day view, judge's remarks, analysis document generated from the remarks with citations (`fstlegal/workflow/`, app page "Cases"); browser app `fstlegal/webapp.py`, walk-through `docs/demo/mvp_demo.mp4` |
 | 6 | Evaluation: GraphRAG against vanilla RAG | Done (automatic metrics) | `graphrag_vs_vanilla.md`, `long_inputs.md`; lawyer evaluation and passage-support checking remain |
 
 ## Headline results
@@ -59,7 +59,7 @@ are removed.
 ## Open items before the final defence
 
 1. Two-laptop run with the RTX 3050 laptop, including an unplug test.
-2. Objective 2: legal principle per case, model labelling where the rules miss, and a hand-checked accuracy figure on about 50 labels.
+2. Objective 2: legal principle per case, model labelling where the rules miss, and a second reviewer for the 60-label hand check (first check: treatment 29/30, argument side 22/30, `objective2_check.md`).
 3. A brief-quality measure for the RLM (facts and issues found, against the headnote summary).
 4. Passage-support checking (FR-13/14), logins and matters (FR-25/26), PDF/OCR upload (FR-27), reminders (FR-31 to 33).
 5. Model-generated summaries for the 1,156 FST judgments without a headnote, marked as such.

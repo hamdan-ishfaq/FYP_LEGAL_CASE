@@ -1,7 +1,7 @@
 # Test Plan
 
 **System:** FST Case-Preparation Assistant
-**Version:** 1.1 · 2026-12-11 (mid-term update)
+**Version:** 1.2 · 2026-12-13 (browser app tests; 1.1, 2026-12-11: mid-term update)
 
 Requirements: [SRS](SRS.md) · Design: [SDS](SDS.md)
 
@@ -104,7 +104,10 @@ Status: **Pass** (automated and passing), **Planned** (designed, phase not built
 | TC-52 | FR-37 | The papers are read in overlapping parts covering the whole text (evenly spread past 12 parts); issues ranked by how many parts raise them; each issue searched; the brief checked | Pass: `test_structured.py` |
 | TC-53 | FR-38 | The side of an argument comes from the party named before the verb, follow-on sentences keep it; sections split at arguments and reasons; a citation is labelled by counsel or by the court's words | Pass: `test_structure.py` |
 | TC-54 | FR-30, FR-39 | Previous and next hearing per case; 7-day window; closed cases hidden; bad dates refused; the analysis document quotes the remarks, gives the next hearing and lists the sources; a hearing of another case is refused | Pass: `test_workflow.py` |
-| TC-55 | Security | Model output is shown as text, never as HTML, in the app | Review: `app/streamlit_app.py` uses `st.text`/`st.caption` for claims |
+| TC-55 | Security, NFR-16 | Model output is shown as text, never as HTML, in the app | Review: `app/web/static/app.js` builds every node with text only (`el()` helper, `textContent`); `app/streamlit_app.py` uses `st.text`/`st.caption` |
+| TC-56 | NFR-16 | The page is served with a Content-Security-Policy, `nosniff` and frame denial; a request with another Host is refused (403); a form post and a JSON post from another Origin are refused (403) | Pass: `test_webapp.py` |
+| TC-57 | FR-40 | The Results page reads the report files; a research question returns a task that completes with a cited brief; the route "Read whole file" needs case papers | Pass: `test_webapp.py` (results); manual walk-through recorded in `docs/demo/mvp_demo.mp4` |
+| TC-58 | FR-15, FR-37 | The router's RLM route runs the structured RLM with the case papers and reports the parts read and issues found | Pass: `test_router.py` |
 
 ---
 
@@ -197,6 +200,8 @@ All mid-term results, with the command for each, are collected in [reports/midev
 | NFR-14 | TC-43 |
 | NFR-15 | CI |
 | FR-36 | TC-50, TC-51 |
-| FR-37 | TC-52 |
+| FR-37 | TC-52, TC-58 |
 | FR-38 | TC-53 |
 | FR-39 | TC-54 |
+| FR-40 | TC-57 |
+| NFR-16 | TC-55, TC-56 |

@@ -1,0 +1,22 @@
+<section id="scaling" class="tint" data-transition="fade">
+<p class="kicker">Would more PCs help the RLM?</p>
+<h2 class="title">More PCs make the RLM faster, not more accurate</h2>
+<div style="display:grid;grid-template-columns:820px 780px;gap:64px">
+<div>
+<p class="text" style="margin-bottom:24px"><b>What speeds up.</b> All parts of a file go on the queue together, so several PCs read them at once. A faster PC simply takes more parts.</p>
+<p class="text" style="margin-bottom:24px"><b>What does not.</b> The issue search and the final brief are one call each, about 49 s on any number of PCs.</p>
+<p class="text"><b>Accuracy</b> stays the same: same model, same steps. More PCs also let several lawyers work at once.</p>
+</div>
+<div>
+<table class="t">
+<tr><th>File length</th><th style="text-align:right">1 laptop</th><th style="text-align:right">3 laptops</th></tr>
+<tr><td>3 parts (typical)</td><td style="text-align:right">82 s</td><td style="text-align:right">60 s</td></tr>
+<tr><td>6 parts</td><td style="text-align:right">115 s</td><td style="text-align:right">71 s</td></tr>
+<tr><td>12 parts (longest)</td><td style="text-align:right">182 s</td><td style="text-align:right">93 s</td></tr>
+</table>
+<p class="note" style="margin-top:20px">Estimate, not yet measured: 49 s fixed plus 11 s per part, fitted on 100 one-laptop runs; assumes equal laptops.</p>
+</div>
+</div>
+<div class="footer"><span>Fit from docs/reports/long_srlm.json (seconds against parts)</span><span>10</span></div>
+<aside>Be honest: this is an estimate from the one-laptop runs (time = 48.8 s + 11.1 s per part, mean 4.2 parts). With three equal laptops the reading step shrinks to about a third; the fixed part does not. The RTX 3050 laptop is slower (partial GPU offload), but workers pull jobs, so it simply takes fewer parts; the last part can still wait on it. The speed-up from 1 to 2 laptops (NFR-4) will be measured in the two-laptop run. Quality does not change with more PCs; a larger model on a GPU server would be what changes quality.</aside>
+</section>

@@ -1,0 +1,14 @@
+<section id="cluster" class="dark" data-transition="fade">
+<p class="kicker">Committee question 4 · Would this work on three PCs?</p>
+<h2 class="title">Three PCs prove the design. A firm adds machines, not code.</h2>
+<table class="t">
+<tr><th style="width:240px">Step</th><th>What the hub does</th></tr>
+<tr><td>Join</td><td>Admits a PC only with its own token, from its allowed network range</td></tr>
+<tr><td>Work</td><td>Puts independent model calls on a queue; any trusted PC takes the next one</td></tr>
+<tr><td>Leave</td><td>A PC that goes silent or is revoked loses its jobs back to the queue</td></tr>
+<tr><td>Grow</td><td>A firm’s GPU server joins the same way, as one more worker</td></tr>
+</table>
+<p class="text" style="margin-top:40px">Shown so far: one question’s jobs shared between this laptop and a trusted worker through the hub. The RTX 3050 laptop joins before 18 December.</p>
+<div class="footer"><span>Hub, registry and leases: tests/test_hub.py, tests/test_queue.py</span><span>9</span></div>
+<aside>Committee question 4. The goal is an MVP showing such a system can work; production would use bigger machines, but the network design stays. Honest status: in the recorded demo the trusted worker runs on the same laptop and talks to the hub over HTTP (2 jobs each). The rehearsal: 6 of 6 jobs through the hub. Two-laptop run with unplug test is the next step.</aside>
+</section>

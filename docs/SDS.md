@@ -1,7 +1,7 @@
 # System Design Specification
 
 **System:** FST Case-Preparation Assistant
-**Version:** 1.1 · 2026-12-11 (mid-term: built design recorded; the rest of the document is the target design)
+**Version:** 1.2 · 2026-12-13 (browser app recorded; 1.1, 2026-12-11: built design recorded; the rest of the document is the target design)
 
 Requirements are in the [SRS](SRS.md). Design choices and the options compared are in [DECISIONS.md](DECISIONS.md) (D-001 to D-007).
 
@@ -38,7 +38,7 @@ Requirements are in the [SRS](SRS.md). Design choices and the options compared a
 
 ### 1.2 Request flow
 
-**As built (2026-12-11, Streamlit app `app/streamlit_app.py`, services in `fstlegal/service.py`):**
+**As built (2026-12-13, browser app `fstlegal/webapp.py` with `app/web/static/`, services in `fstlegal/service.py`; the earlier Streamlit app `app/streamlit_app.py` still runs):**
 
 1. The lawyer asks a question (and pastes or uploads case papers) on the Research tab, or presses "Generate analysis" on a hearing in My cases.
 2. The **router** (`fstlegal/pipeline/router.py`, D-010) picks a route: single question → baseline; numbered or several questions → split; very long papers → structured RLM when enabled (D-012).
@@ -63,7 +63,8 @@ Requirements are in the [SRS](SRS.md). Design choices and the options compared a
 | `fstlegal/verify/` | Citation support checks (existence is checked in the pipeline) | FYDP-II |
 | `fstlegal/cluster/` | Queue, leases, trusted-device registry, hub HTTP API, local and remote workers | Built |
 | `fstlegal/workflow/` | Layer 2: cases, hearings, judge's remarks, analysis documents (D-011) | MVP built |
-| `app/` | Streamlit app: Research, My cases, Cluster, Results | MVP built |
+| `fstlegal/webapp.py`, `app/web/static/` | Browser app (FastAPI and one page of plain JavaScript, fonts bundled): Research, Cases, Cluster, Results; model calls run as background tasks the page polls | MVP built |
+| `app/streamlit_app.py` | Earlier Streamlit app with the same four tabs | Kept |
 | `fstlegal/eval/` | Retrieval evaluation, brief check (baseline, closed book, vanilla, RLMs), multi-part check | Built |
 
 ---
@@ -287,6 +288,20 @@ Versions are pinned in `config/runtime.toml` (llama.cpp build tag, model reposit
 | A rogue machine joins as a worker | Pairing code issued by an administrator; per-worker token; tokens revocable |
 | Eavesdropping on the LAN | HTTPS with a certificate generated at install |
 | Private data left on workers | Jobs carry only the text they need; workers keep no job data after the result is posted |
+
+**Built at mid-term (2026-12-13).** Each control has a test or can be checked in the code.
+
+| Threat | Control as built | Where |
+|---|---|---|
+| A rogue machine joins as a worker | One random token per device, shown once and stored only as its SHA-256 hash; each device bound to an allowed address range (CIDR); revocation takes effect on the next request; administrator token for device management | `fstlegal/cluster/registry.py`, `hub.py`; `test_hub.py` |
+| A device completes or steals another's job | A result is accepted only from the device holding the job's lease; leases expire and the job returns to the queue | `fstlegal/cluster/queue.py`; `test_queue.py` |
+| Another website drives the app in the lawyer's browser | App bound to 127.0.0.1; requests whose Host is not the app's own are refused (DNS rebinding); state-changing requests must be JSON with the app's own Origin (no form posts, no cross-site requests) | `fstlegal/webapp.py`; `test_webapp.py` |
+| Script injection through model output or papers | All model output inserted as text, never as HTML; strict Content-Security-Policy (`default-src 'self'`, no inline script, no framing), `nosniff`, no-referrer, `no-store` | `app/web/static/app.js`, `fstlegal/webapp.py` |
+| Instructions hidden in case papers | Papers passed to the model in a block marked as data, not instructions | `fstlegal/pipeline/baseline.py` |
+| Invented law reaches the lawyer | Claims citing a source that was not retrieved are removed before display | `check_citations` in `baseline.py` |
+| Case data leaks through the repository | Case and hearing stores live under `data/` and are excluded from git | `.gitignore` |
+
+Not built yet (FYDP-II): TLS on the hub (tokens currently travel in clear over the LAN), user logins and per-matter access (FR-25, FR-26, NFR-8), encryption of the case store at rest, the audit log (FR-29).
 
 ---
 
