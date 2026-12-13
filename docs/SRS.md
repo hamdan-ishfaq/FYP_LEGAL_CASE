@@ -1,7 +1,7 @@
 # Software Requirements Specification
 
 **System:** FST Case-Preparation Assistant: an on-premise legal analysis tool for Federal Service Tribunal practice, using a knowledge graph and distributed recursive language models.
-**Version:** 1.2 · 2026-12-13 (browser app and its security requirements added; 1.1, 2026-12-11: router revised, structured RLM, Layer 2 MVP, judgment structure)
+**Version:** 1.3 · 2026-12-13 (target deployment at the client: master and worker nodes with failover, mobile app, lawyer isolation, data classes, encryption; 1.2: browser app and its security requirements added; 1.1, 2026-12-11: router revised, structured RLM, Layer 2 MVP, judgment structure)
 
 Related: [Literature Review](LITERATURE_REVIEW.md) · [System Design](SDS.md) · [Test Plan](TEST_PLAN.md) · [Decisions](DECISIONS.md) · [Implementation Plan](IMPLEMENTATION_PLAN.md)
 
@@ -34,6 +34,11 @@ Out of scope: courts other than the FST, filing documents with the Tribunal, Urd
 | RLM | Recursive Language Model (Zhang, Kraska, Khattab, 2025): a root model that works through a REPL and issues sub-calls to the model |
 | Hub | The laptop running the web app, database, queue and scheduler |
 | Worker | A laptop that runs the model and takes sub-calls from the hub's queue |
+| Master | In the target deployment, the node that currently acts as the hub: serves the app, holds the case store, runs retrieval and routing. Any master-eligible node can take this role |
+| Split route | Divides the *question*: a question with several parts is answered part by part (one job per part), then the parts are joined into one brief |
+| Structured RLM | Divides the *case file*: a file too long for one call is read part by part (one job per part of the file), the issues found are searched, then one brief is written. Both create parallel jobs, but on different inputs; they can be used together |
+| Public data | Published judgments and statute text: usable in every user's research |
+| Internal data | A matter's papers, notes, hearing remarks and analyses: visible only to the matter's owner and those it is shared with |
 
 ### 1.4 References
 Zhang et al., *Recursive Language Models*, arXiv:2512.24601; Wang, *Reproducing Recursive Language Models*, arXiv:2603.02615; full list in the Literature Review.
@@ -45,17 +50,23 @@ Zhang et al., *Recursive Language Models*, arXiv:2512.24601; Wang, *Reproducing 
 ### 2.1 Product perspective
 A self-contained system installed on the lawyers' own machines. No cloud service is used. The hub laptop holds all private data. Worker laptops only add model capacity.
 
+**Target deployment at the client (for example, the National Savings legal wing).** The organisation runs a small cluster on its office network:
+- **Master node:** serves the app, holds the encrypted case store, runs graph RAG retrieval and the router, and puts model calls on the queue.
+- **Worker nodes:** run the model and take jobs from the queue. They keep a copy of the public corpus but no case data.
+- **Standby master:** a worker that also holds an encrypted, continuously updated copy of the case store and takes over if the master fails.
+- **Lawyers:** use a mobile app (or a browser) on the office Wi-Fi or through the office VPN; phones hold no case files.
+
 ### 2.2 Users
 
 | User | Needs |
 |---|---|
-| Lawyer | Ask questions about a matter, upload case papers, record hearings, receive reminders, read and check the sources behind every answer |
-| Administrator | Create user accounts, add and remove worker laptops, update the corpus, back up data |
+| Lawyer | Ask questions about a matter, upload case papers, record hearings, receive reminders, read and check the sources behind every answer; from a phone or a browser; see only their own matters and those shared with them |
+| Administrator | Create and disable user accounts, add and remove nodes, update the corpus, back up data; does not see matter content unless a matter is shared with them |
 | Examiner / researcher | Reproduce the evaluation results from the repository |
 
 ### 2.3 Operating environment
 - Hub and workers: Windows 11 laptops. Reference hardware: Intel i5 13th gen, 16 GB RAM, NVIDIA RTX 4050 with 6 GB VRAM.
-- Lawyers use a current web browser on any machine on the same local network.
+- Lawyers use a current web browser on any machine on the same local network, or (target) the mobile app on the office Wi-Fi or office VPN.
 - Model runtime: llama.cpp `llama-server` (D-002).
 
 ### 2.4 Constraints
@@ -119,6 +130,8 @@ Priority: **M** must (needed for the system to meet its purpose), **S** should, 
 | FR-22 | Refuse jobs on a worker whose model hash or corpus version differs from the hub's, and update its corpus copy from the hub. | M | 7 |
 | FR-23 | Show each worker's status, current job and throughput on a cluster page. | S | 7 |
 | FR-24 | Run interactive questions before background research jobs. | S | 7 |
+| FR-41 | Give each node one role: the master serves the app, holds the case store, runs retrieval and routing; workers run model jobs only. Every node keeps a copy of the public corpus at the same version. | M | 7 |
+| FR-42 | Elect one master among the master-eligible nodes over the office network, with no internet. If the master stops responding, a standby with a current copy of the case store takes over, and clients and workers reconnect to it without being reconfigured. | S | 7 |
 
 ### 3.4 Users, matters and documents
 
@@ -129,6 +142,9 @@ Priority: **M** must (needed for the system to meet its purpose), **S** should, 
 | FR-27 | Accept PDF, DOCX and image uploads of case papers, and extract their text offline (with OCR for scans). | M | 8 |
 | FR-28 | Show the brief with each source openable at the cited paragraph or section. | M | 8 |
 | FR-29 | Keep an audit log of logins, uploads and runs. | S | 8 |
+| FR-43 | Provide a mobile app in which a lawyer signs in, sees their own matters, hearings and analysis documents, runs research and records hearing remarks. | S | 8 |
+| FR-44 | Keep two classes of data apart. Public data (published judgments, statutes) is used in everyone's research. Internal data of a matter (papers, notes, remarks, analyses, research runs) is used only in that matter, for its owner and those it is shared with, and never to answer another user's question. When a matter ends, its internal data stays internal; only the judgment, once published, enters the public corpus. | M | 8 |
+| FR-45 | Let a user see and sign out their active devices, and let the administrator disable a user or a device at once. | M | 8 |
 
 ### 3.5 Hearing notes and reminders
 
@@ -161,6 +177,9 @@ Priority: **M** must (needed for the system to meet its purpose), **S** should, 
 | NFR-14 | Offline | The system runs with the network cable unplugged from the internet (LAN only). | Offline end-to-end test |
 | NFR-15 | Maintainability | Code passes lint and unit tests on every push. | CI status |
 | NFR-16 | Security | The browser app listens only on 127.0.0.1, answers only to its own host name (no DNS rebinding), accepts state-changing requests only as JSON from its own origin, sends a strict Content-Security-Policy with frame and sniffing protections, loads no outside resources, and shows model output only as text. | `tests/test_webapp.py`; header review |
+| NFR-17 | Encryption in transit | Every connection (app, mobile app, master to worker, replication) uses TLS with a certificate from the organisation's own offline certificate authority. | Packet capture shows no plain-text traffic |
+| NFR-18 | Encryption at rest | The case store, its standby copy and every backup are encrypted; nodes that are not master-eligible hold no case data at rest; phones keep no case files after sign-out. | Inspection of each node's disk and of the phone after sign-out |
+| NFR-19 | Availability | After the master fails, service resumes on the standby within 60 seconds and loses at most the last few seconds of edits. | Failover test: power off the master during use |
 
 Latency is not a requirement beyond completing within the run budget: correctness takes priority over speed (C4).
 
@@ -199,7 +218,8 @@ Measured results are in `reports/mideval_status.md`; each report gives the comma
 | FR-19, FR-20, FR-24 | Implemented and tested: job queue with leases, retries, priorities; hub over HTTP with trusted devices; reassignment when a device leaves |
 | FR-21, FR-23 | Partly: devices are added with a token from the command line (not yet a pairing code in the interface); the app's Cluster tab lists devices and which worker ran each job |
 | FR-22 | Not yet: workers are expected to run the same model files (fetched from the same pinned list) |
-| FR-25, FR-26, FR-29 | Not yet: the app runs for one user on the hub (`127.0.0.1`) |
+| FR-25, FR-26, FR-29 | Not yet: the app runs for one user on the hub (`127.0.0.1`); designed in SDS 1.4, 2.5 and 5 |
+| FR-41 to FR-45, NFR-17 to NFR-19 | Designed (SDS 1.4, 2.5, 5); FYDP-II. Today the hub already plays the master role and workers run model jobs only |
 | FR-27 | Partly: case papers as pasted text or .txt upload; PDF/DOCX/OCR not yet |
 | FR-28 | Implemented in the app: each source opens with its text; a cited judgment shows its graph links, arguments and later treatment |
 | FR-30, FR-39 | MVP implemented: hearings with dates and the judge's remarks, next and previous hearing per case, 7-day view, analysis document from the remarks (bench, directions types and lawyer's assessment fields not yet) |

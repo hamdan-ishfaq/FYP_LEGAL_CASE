@@ -1,7 +1,7 @@
 # System Design Specification
 
 **System:** FST Case-Preparation Assistant
-**Version:** 1.2 · 2026-12-13 (browser app recorded; 1.1, 2026-12-11: built design recorded; the rest of the document is the target design)
+**Version:** 1.3 · 2026-12-13 (target deployment at the client with failover, mobile app, lawyer isolation and data classes; 1.2: browser app recorded; 1.1, 2026-12-11: built design recorded; the rest of the document is the target design)
 
 Requirements are in the [SRS](SRS.md). Design choices and the options compared are in [DECISIONS.md](DECISIONS.md) (D-001 to D-007).
 
@@ -35,6 +35,50 @@ Requirements are in the [SRS](SRS.md). Design choices and the options compared a
 - The hub is the only process that writes to either database.
 - Workers make outbound connections only. The hub needs one inbound port.
 - `corpus.db` is public data and is copied to workers. `private.db` never leaves the hub.
+
+### 1.1a Target deployment at the client (FYDP-II)
+
+```
+      Lawyers' phones (mobile app) / browsers
+                 │  office Wi-Fi or office VPN (WireGuard), TLS
+                 ▼
+   ┌─────────────────────────────┐   replication (TLS, encrypted)   ┌──────────────────────────┐
+   │ MASTER                      │ ───────────────────────────────▶ │ STANDBY MASTER (worker)  │
+   │ app API + login + access    │                                  │ copy of case store       │
+   │ router, graph RAG retrieval │                                  │ public corpus copy       │
+   │ job queue                   │                                  │ llama-server             │
+   │ case store (encrypted)      │                                  └──────────────────────────┘
+   │ public corpus copy          │◀── jobs over TLS ──┐
+   └─────────────────────────────┘                    │
+          ▲ coordination: etcd on 3 nodes             │
+          │ (master lease, office network only) ┌─────┴────────┐ ┌──────────────┐
+          └─────────────────────────────────────│ WORKER       │ │ WORKER ...   │
+                                                │ corpus copy  │ │ corpus copy  │
+                                                │ llama-server │ │ llama-server │
+                                                └──────────────┘ └──────────────┘
+```
+
+| Node | Holds | Runs |
+|---|---|---|
+| Master | Case store (encrypted), public corpus | App API, login and access checks, router, graph RAG, job queue, local model worker |
+| Standby master | Encrypted copy of the case store, public corpus | Model worker; takes over as master on failure |
+| Worker | Public corpus only | Model jobs; keeps nothing after returning a result |
+| Phone | Session token only | Mobile app; shows data, stores no case files |
+
+**Why only the master runs graph RAG.** Retrieval needs the case store (a matter's own papers) and must apply the access rules, so it runs where those rules are enforced. Workers receive finished prompts and return text. The corpus copy on each node is there so any eligible node can become master without copying 24,000 judgments first.
+
+**Failover (the ZooKeeper role).** Three nodes run etcd, a small coordination service that works on the office network with no internet (Raft consensus, like ZooKeeper). The master holds a lease key in etcd and renews it every few seconds. If it stops renewing, the lease expires and the standby takes the key, opens its copy of the case store and starts serving. The case store is copied continuously from the master to the standby (SQLite with Litestream over SFTP, encrypted replicas), so at most a few seconds of edits can be lost (NFR-19). Workers and the mobile app hold the list of eligible nodes and ask any of them which node is master. Three etcd members mean one node can fail without losing the vote. If the firm outgrows SQLite, PostgreSQL with Patroni (also etcd-based) is the drop-in alternative.
+
+**Two ways work is divided (they are different).**
+
+| | Split route | Structured RLM |
+|---|---|---|
+| What is divided | The question (several parts) | The case file (too long for one call) |
+| One job per | Part of the question | Part of the file (7,000 characters) |
+| Then | Join the part answers into one brief | Search the issues found, write one brief |
+| Used when | The lawyer asks several things at once | The papers are longer than about 27,000 characters |
+
+Both put their jobs on the same queue, so both use the workers. They can be combined: a multi-part question about a long file.
 
 ### 1.2 Request flow
 
@@ -180,6 +224,9 @@ The job queue is held in memory by the hub process; jobs are short-lived and re-
 | `workers` | id, name, token hash, model hash, corpus hash, last heartbeat, status |
 | `reminders` | matter, hearing, due date, state |
 | `audit_log` | time, user, action, object |
+| `sessions` | id, user, device name, token hash, created, last seen, expiry, revoked (FR-45) |
+
+**Access rule (FR-26, FR-44).** Every matter has one owner and a share list (`matter_shares`: matter, user, granted by, date). A user may read or act on a matter only as its owner or a sharee; every query on `documents`, `doc_chunks`, `hearings`, `directions`, `runs` and `reminders` is joined to `matters` and filtered by this rule in one data-access function, so no endpoint can skip it. The administrator manages users and nodes but is not a sharee by default. Retrieval searches the public corpus plus the private chunks of the *current* matter only, so one lawyer's papers can never appear in another lawyer's answer. Closing a matter (`stage = closed`) keeps its data internal; only the published judgment, when it is added to the corpus, becomes public.
 
 Every query on a private table goes through a data-access function that takes the current user and adds the ownership condition (FR-26).
 
@@ -301,6 +348,19 @@ Versions are pinned in `config/runtime.toml` (llama.cpp build tag, model reposit
 | Invented law reaches the lawyer | Claims citing a source that was not retrieved are removed before display | `check_citations` in `baseline.py` |
 | Case data leaks through the repository | Case and hearing stores live under `data/` and are excluded from git | `.gitignore` |
 
+**Target controls for the client deployment (FYDP-II).** Kept to standard, well-understood pieces:
+
+| Threat | Control |
+|---|---|
+| Someone signs in as a lawyer | Passwords stored as Argon2 hashes; lockout after repeated failures; optional one-time codes (TOTP) for admins |
+| A lawyer opens another lawyer's case | Owner and share list checked in the data-access layer on every query; tests on every endpoint (NFR-8); retrieval limited to the current matter's private chunks |
+| The administrator reads case content | Admin role manages users and nodes only; a matter is visible to the admin only if shared |
+| A phone is lost | Short-lived session tokens (stored hashed on the master); the user or admin signs the device out at once (FR-45); the app stores no case files and clears its cache on sign-out |
+| Eavesdropping on Wi-Fi or the LAN | TLS everywhere from the organisation's own offline certificate authority; the app trusts only that authority; outside the office only through the office VPN |
+| A server disk is stolen | Full-disk encryption on master and standby; replicas and backups encrypted; workers hold no case data |
+| The master fails | etcd lease election; standby with a continuous encrypted copy takes over within 60 s (NFR-19) |
+| Who did what | Audit log of sign-ins, matter access, uploads, research runs and shares (FR-29) |
+
 Not built yet (FYDP-II): TLS on the hub (tokens currently travel in clear over the LAN), user logins and per-matter access (FR-25, FR-26, NFR-8), encryption of the case store at rest, the audit log (FR-29).
 
 ---
@@ -323,5 +383,7 @@ Not built yet (FYDP-II): TLS on the hub (tokens currently travel in clear over t
 | Verifier | FR-12, FR-13, FR-14, NFR-2 |
 | Cluster | FR-19 to FR-24, NFR-4, NFR-7, NFR-11, NFR-13 |
 | Web app | FR-25 to FR-29, NFR-8, NFR-14 |
+| Target deployment (1.1a): roles, etcd failover, replication | FR-41, FR-42, NFR-18, NFR-19 |
+| Mobile app, sessions, access rule (2.5) | FR-26, FR-43, FR-44, FR-45, NFR-8, NFR-17 |
 | Scheduler, notes | FR-30 to FR-33 |
 | `eval/`, `config/runtime.toml` | NFR-5, NFR-6, NFR-12 |

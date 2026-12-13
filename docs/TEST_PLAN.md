@@ -108,6 +108,10 @@ Status: **Pass** (automated and passing), **Planned** (designed, phase not built
 | TC-56 | NFR-16 | The page is served with a Content-Security-Policy, `nosniff` and frame denial; a request with another Host is refused (403); a form post and a JSON post from another Origin are refused (403) | Pass: `test_webapp.py` |
 | TC-57 | FR-40 | The Results page reads the report files; a research question returns a task that completes with a cited brief; the route "Read whole file" needs case papers | Pass: `test_webapp.py` (results); manual walk-through recorded in `docs/demo/mvp_demo.mp4` |
 | TC-58 | FR-15, FR-37 | The router's RLM route runs the structured RLM with the case papers and reports the parts read and issues found | Pass: `test_router.py` |
+| TC-59 | FR-26, FR-44, NFR-8 | Planned (FYDP-II): for every endpoint, lawyer B gets 403 on lawyer A's matter; B's research never cites A's papers; a sharee gains access, and loses it when the share is removed; the admin sees no matter content unless shared | — |
+| TC-60 | FR-25, FR-45 | Planned: wrong password locks the account after N tries; a signed-out or revoked device's token is refused at once | — |
+| TC-61 | FR-42, NFR-19 | Planned: power off the master during use; the standby serves within 60 s with the case store intact up to the last seconds; workers and phones reconnect without changes | — |
+| TC-62 | NFR-17, NFR-18 | Planned: packet capture on the LAN shows only TLS; worker disks hold no case data; the phone holds no case files after sign-out | — |
 
 ---
 
@@ -205,3 +209,5 @@ All mid-term results, with the command for each, are collected in [reports/midev
 | FR-39 | TC-54 |
 | FR-40 | TC-57 |
 | NFR-16 | TC-55, TC-56 |
+| FR-41 to FR-45 | TC-59, TC-60, TC-61 |
+| NFR-17, NFR-18, NFR-19 | TC-61, TC-62 |
