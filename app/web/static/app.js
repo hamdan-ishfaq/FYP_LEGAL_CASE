@@ -351,7 +351,7 @@ async function openJudgment(jid) {
       el("div", {}, el("div", { class: "hint" }, "Appellant"), (args.appellant || []).slice(0, 6).map((a) => el("div", { class: "arg" }, a.slice(0, 420))), (args.appellant || []).length ? null : el("p", { class: "hint" }, "None found.")),
       el("div", {}, el("div", { class: "hint" }, "Department"), (args.department || []).slice(0, 6).map((a) => el("div", { class: "arg" }, a.slice(0, 420))), (args.department || []).length ? null : el("p", { class: "hint" }, "None found."))),
     el("h4", {}, `How later judgments treated it · ${j.treated_by.length}`),
-    j.treated_by.length ? j.treated_by.slice(0, 10).map((t) => el("div", { class: "treat" }, el("div", { class: `treat-k ${t.treatment}` }, t.treatment.replaceAll("_", " ")), el("div", { class: "hint" }, t.by_judgment), el("div", { class: "treat-ctx" }, (t.context || "").slice(0, 320)))) : el("p", { class: "hint" }, "No later judgment in the collection cites it."),
+    j.treated_by.length ? el("div", {}, j.treated_by.slice(0, 10).map((t) => el("div", { class: "treat" }, el("div", { class: `treat-k ${t.treatment}` }, t.treatment.replaceAll("_", " ")), el("div", { class: "hint" }, t.by_judgment), el("div", { class: "treat-ctx" }, (t.context || "").slice(0, 320))))) : el("p", { class: "hint" }, "No later judgment in the collection cites it."),
     el("h4", {}, "Precedents it cites"), list(j.precedents_cited.slice(0, 10), "None recorded."),
     el("h4", {}, "Related judgments (shared provisions and precedents)"), list(j.related, "None."),
     el("p", { class: "hint" }, "Argument and treatment labels are extracted by rules from the judgment's own words; each is shown with its sentence so it can be checked."));

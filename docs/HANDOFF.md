@@ -64,7 +64,7 @@ To show a trusted worker in the Cluster page: `python -m fstlegal.cluster.hub ad
   remote worker, reassignment when a device leaves.
 - App: browser app (FastAPI and one page, fonts bundled, works offline) with Research, Cases,
   Cluster and Results pages; local-only with Host/Origin checks and a strict CSP (NFR-16).
-  Recorded walk-through: `docs/demo/mvp_demo.mp4` (1:30; the trusted worker in it runs on the
+  Recorded walk-through: `docs/demo/mvp_demo.mp4` (3:02, every built feature; the trusted worker in it runs on the
   same laptop over HTTP).
 - Objective 2 hand check (60 labels, one reviewer): treatment 29/30, argument side 22/30
   (`docs/reports/objective2_check.md`).
