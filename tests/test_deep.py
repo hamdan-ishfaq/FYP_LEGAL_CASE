@@ -57,14 +57,12 @@ def test_without_options_it_is_the_structured_rlm_with_every_call_queued(monkeyp
     assert out.brief.invalid_citations == ["S99"]
 
 
-def test_wide_keeps_the_sources_screening_rates_relevant(monkeypatch):
+def test_wide_only_adds_what_screening_rates_highly(monkeypatch):
     out, _ = _rlm(monkeypatch, {"wide"})
     cited = [s.ref_id for s in out.brief.sources.values()]
-    # S2 rated relevant comes first; too few relevant, so topped up to the minimum
-    assert cited[0] == "U-2" and sum(r.startswith("U-") for r in cited) == deep.MIN_STATUTES
-    assert [r for r in cited if r.startswith("J-")] == ["J-1"]
-    assert out.pool == 11
-
+    # the base sources (U-1, U-2, U-3) stay; of the rest only C1 was rated 3
+    assert cited == ["U-1", "U-2", "U-3", "J-1"]
+    assert out.pool == 8
 
 def test_think_runs_with_reasoning_on_and_feeds_the_brief(monkeypatch):
     _, llm = _rlm(monkeypatch, {"think"})

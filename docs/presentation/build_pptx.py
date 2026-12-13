@@ -350,7 +350,7 @@ for i, (h, b) in enumerate(items):
     y = 1.8 + i * 1.5
     circle(s, 8.05, y, i + 1)
     text(s, 8.75, y, 3.95, 1.4, [{"t": h, "size": 17, "bold": True, "color": "FFFFFF", "after": 3}, {"t": b, "size": 14, "color": ON_DARK}])
-notes(s, "Close with the walk-through video (3 minutes) if time allows, or point to it. Objective 2 hand check: treatment 29 of 30, argument side 22 of 30. Remaining for FYDP-II: deep research mode (whole file, wide screening, reasoning, claim checking; every call a queued job) and better search (local reranker, co-citation, adapted embeddings), since retrieval caps what any reasoning can reach at about 0.79 of the correct provisions; second laptop with unplug test, logins and per-matter access, PDF/OCR upload, reminders, passage-support checking, lawyer review.")
+notes(s, "Close with the walk-through video (3 minutes) if time allows, or point to it. Objective 2 hand check: treatment 29 of 30, argument side 22 of 30. Remaining for FYDP-II: deep research mode (whole file, wide screening, reasoning, claim checking; every call a queued job) and better search (local reranker, co-citation, adapted embeddings), since retrieval caps what any reasoning can reach at about 0.79 of the correct provisions. Measured on 30 long files: reading the whole file, wider screening and a reasoning step did not raise recall on the 8B model (0.63 to 0.54 at most 148 s per file), so search comes first; second laptop with unplug test, logins and per-matter access, PDF/OCR upload, reminders, passage-support checking, lawyer review.")
 
 prs.core_properties.title = "FYDP Mid Defense: Secure, offline AI for legal research"
 prs.core_properties.author = "Muhammad Arshyan, Abdul Moiz, Muhammad Hamdan Ishfaq"

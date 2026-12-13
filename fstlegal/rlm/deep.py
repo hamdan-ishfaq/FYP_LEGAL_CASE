@@ -5,9 +5,11 @@ is. Each option below spends more model calls to that end, and can be switched o
 its effect is measured separately (``reports/deep_research.md``):
 
 - ``whole``: read every part of the case file (no cap of 12) and search up to six issues;
-- ``wide``: gather a pool of about 30 candidate sources (the question's, every provision the
-  papers name, each issue's), have the model screen them in batches, and write the brief
-  from those it rates relevant;
+- ``wide``: keep the structured RLM's sources, gather a pool of about 30 further candidates
+  (every provision the papers name, deeper retrieval, each issue's), have the model screen
+  them in batches, and add those it rates 3 of 3. A first version let screening *replace*
+  the retrieved sources; it fell from 0.61 to 0.39 of the correct provisions, because the
+  8B model's ratings demoted the graph's best candidates, so screening may now only add;
 - ``think``: before writing, one call with Qwen3's reasoning on works out which provisions
   govern and why; its conclusions are passed to the writing call;
 - ``verify``: every claim is checked against the sources it cites, and claims the sources do
@@ -47,8 +49,7 @@ OPTIONS = ("whole", "wide", "think", "verify", "vote")
 POOL_STATUTES, POOL_CASES = 24, 8  # candidates screened in "wide"
 PER_ISSUE_STATUTES, PER_ISSUE_CASES = 4, 2
 BATCH = 6  # sources per screening job
-KEEP_STATUTES, KEEP_CASES = 10, 4  # what the brief is written from
-MIN_STATUTES = 6
+ADD_STATUTES, ADD_CASES = 4, 1  # at most this many screened extras join the sources
 WHOLE_ISSUES = 6
 
 SCREEN_SYSTEM = """You screen sources for a lawyer preparing a Federal Service Tribunal \
@@ -190,21 +191,19 @@ class DeepRLM:
         return {k: (sum(v) / len(v) if sum(x >= 2 for x in v) >= 2 else min(1, sum(v) / 3))
                 for k, v in votes.items() if v} | {k: 0 for k, v in votes.items() if not v}
 
-    def select(self, pool: list[Source], scores: dict[str, float]) -> list[Source]:
-        order = {s.label: i for i, s in enumerate(pool)}  # retrieval order breaks ties
+    def select(self, base: list[Source], pool: list[Source],
+               scores: dict[str, float]) -> list[Source]:
+        """The base sources, then the extras screening rated 3 (best first, ties in
+        retrieval order), relabelled S1.., C1.."""
+        order = {s.label: i for i, s in enumerate(pool)}
 
-        def best(prefix: str, n: int, floor: float) -> list[Source]:
-            items = [s for s in pool if s.label.startswith(prefix)]
-            ranked = sorted(items, key=lambda s: (-scores.get(s.label, 0), order[s.label]))
-            kept = [s for s in ranked if scores.get(s.label, 0) >= floor][:n]
-            return kept
+        def extras(prefix: str, n: int) -> list[Source]:
+            items = [s for s in pool
+                     if s.label.startswith(prefix) and scores.get(s.label, 0) >= 2.5]
+            return sorted(items, key=lambda s: (-scores[s.label], order[s.label]))[:n]
 
-        statutes = best("S", KEEP_STATUTES, 2)
-        if len(statutes) < MIN_STATUTES:  # too few rated relevant: top up in rating order
-            statutes += [s for s in best("S", MIN_STATUTES, 0) if s not in statutes]
-            statutes = statutes[:MIN_STATUTES]
-        cases = best("C", KEEP_CASES, 2) or best("C", 2, 0)
-        # relabel so the brief sees S1.., C1..
+        statutes = [s for s in base if s.label.startswith("S")] + extras("S", ADD_STATUTES)
+        cases = [s for s in base if s.label.startswith("C")] + extras("C", ADD_CASES)
         out = [Source(f"S{i}", s.ref_id, s.citation, s.text) for i, s in enumerate(statutes, 1)]
         return out + [Source(f"C{i}", s.ref_id, s.citation, s.text)
                       for i, s in enumerate(cases, 1)]
@@ -273,13 +272,15 @@ class DeepRLM:
             srlm.MAX_ISSUES = cap
         notes = srlm.digest(readings, len(parts)) if readings else ""
         n_pool = 0
-        if "wide" in self.options:
-            pool = self.pool(question, issues, papers, exclude)
+        # the structured RLM's sources (question + top issues)
+        sources = srlm.StructuredRLM(self.corpus, self.retriever, None, self.queue).sources(
+            question, issues, papers, exclude)
+        if "wide" in self.options:  # screened extras, never replacing these
+            have = {s.ref_id for s in sources}
+            pool = [s for s in self.pool(question, issues, papers, exclude)
+                    if s.ref_id not in have]
             n_pool = len(pool)
-            sources = self.select(pool, self.screen(question, notes, pool))
-        else:  # the structured RLM's sources (question + top issues)
-            sources = srlm.StructuredRLM(self.corpus, self.retriever, None, self.queue).sources(
-                question, issues, papers, exclude)
+            sources = self.select(sources, pool, self.screen(question, notes, pool))
         raw = self.write(question, sources, notes)
         if raw is None:
             return DeepResult(None, len(parts), issues, self.subcalls, self.tokens,

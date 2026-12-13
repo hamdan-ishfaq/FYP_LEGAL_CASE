@@ -221,7 +221,7 @@ Measured results are in `reports/mideval_status.md`; each report gives the comma
 | FR-21, FR-23 | Partly: devices are added with a token from the command line (not yet a pairing code in the interface); the app's Cluster tab lists devices and which worker ran each job |
 | FR-22 | Not yet: workers are expected to run the same model files (fetched from the same pinned list) |
 | FR-25, FR-26, FR-29 | Not yet: the app runs for one user on the hub (`127.0.0.1`); designed in SDS 1.4, 2.5 and 5 |
-| FR-46, FR-47 | FYDP-II. Deep research mode built as an experiment (`fstlegal/rlm/deep.py`) and being measured step by step on 30 long case files; search ceiling measured: the top 48 candidates hold 0.79 of the correct provisions |
+| FR-46, FR-47 | FYDP-II. Deep research mode built as an experiment (`fstlegal/rlm/deep.py`) and measured step by step on 30 long case files: more model time on the 8B model did not raise recall (`reports/deep_research.md`), so better search (FR-47) comes first; search ceiling measured: the top 48 candidates hold 0.79 of the correct provisions |
 | FR-41 to FR-45, NFR-17 to NFR-19 | Designed (SDS 1.4, 2.5, 5); FYDP-II. Today the hub already plays the master role and workers run model jobs only |
 | FR-27 | Partly: case papers as pasted text or .txt upload; PDF/DOCX/OCR not yet |
 | FR-28 | Implemented in the app: each source opens with its text; a cited judgment shows its graph links, arguments and later treatment |
