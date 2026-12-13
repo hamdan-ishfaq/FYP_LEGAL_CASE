@@ -57,8 +57,14 @@ Research, the lawyer's cases (Layer 2) and the cluster, in a browser on this lap
 ```
 python scripts/serve.py chat                         # Qwen3-8B on :8080
 python scripts/demo_cases.py                         # optional: three SAMPLE cases
-streamlit run app/streamlit_app.py --server.address 127.0.0.1
+FSTLEGAL_HUB_PORT=8000 python -m fstlegal.webapp     # http://127.0.0.1:8501
 ```
+
+For hybrid retrieval, also start the embedding server on :8081 and add
+`FSTLEGAL_RETRIEVAL=hybrid+graph FSTLEGAL_EMBED=http://127.0.0.1:8081`. The page and its fonts
+are served locally (`app/web/static`); it answers only on 127.0.0.1, refuses other hosts and
+cross-site posts, and shows model output as text only. A recorded walk-through is in
+`docs/demo/mvp_demo.mp4`. The earlier Streamlit page (`app/streamlit_app.py`) still works.
 
 - **Research:** a question (number the parts of a multi-part one) and optional case papers
   give a cited brief. Multi-part questions are split: each part is retrieved and answered as

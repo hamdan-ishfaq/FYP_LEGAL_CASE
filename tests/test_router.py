@@ -134,3 +134,24 @@ def test_a_part_counts_as_covered_when_its_sources_are_cited():
     maps = [{"S1": "S1"}, {"S1": "S2"}]
     assert router._uncovered({"checklist": [{"text": "y", "sources": ["[S2]"]}]},
                              briefs, maps) == [1]
+
+
+def test_rlm_route_reads_the_papers_with_the_structured_rlm():
+    from fstlegal.pipeline.baseline import Brief
+    from fstlegal.rlm.structured import StructuredResult, StructuredRLM
+
+    class FakeRLM(StructuredRLM):
+        def __init__(self):
+            self.seen = None
+
+        def run(self, question, papers="", exclude=None):
+            self.seen = (question, papers)
+            return StructuredResult(Brief(question, {}, {}), 3, ["limitation"], 3, 100, 1.0,
+                                    ["local-1"] * 3)
+
+    rlm = FakeRLM()
+    out = Router(None, None, None, None, rlm=rlm).run("Is it time-barred?", "x" * 50,
+                                                      route="rlm")
+    assert rlm.seen == ("Is it time-barred?", "x" * 50)
+    assert out.route == "rlm" and out.workers == ["local-1"] * 3
+    assert "3 parts" in out.note and "limitation" in out.note

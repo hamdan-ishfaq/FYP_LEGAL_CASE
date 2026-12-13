@@ -146,9 +146,18 @@ class Router:
         start = time.perf_counter()
         route = route or choose_route(question, case_papers, self.rlm is not None)
         if route == "rlm":
-            r = self.rlm.run(question, {"case_file": case_papers} if case_papers else None,
-                             exclude=exclude)
-            out = Routed("rlm", r.brief, tokens=r.tokens, note=f"{r.status} {r.reason}".strip())
+            from ..rlm.structured import StructuredRLM
+            if isinstance(self.rlm, StructuredRLM):  # D-012: reads the whole file in parts
+                r = self.rlm.run(question, case_papers, exclude=exclude)
+                note = (f"Read the case papers in {r.parts} parts; issues found: "
+                        + "; ".join(r.issues) if r.parts else "")
+                out = Routed("rlm", r.brief, workers=r.workers, tokens=r.tokens,
+                             note=" ".join(x for x in (note, r.reason) if x))
+            else:
+                r = self.rlm.run(question, {"case_file": case_papers} if case_papers else None,
+                                 exclude=exclude)
+                out = Routed("rlm", r.brief, tokens=r.tokens,
+                             note=f"{r.status} {r.reason}".strip())
         elif route == "split":
             out = self._split(question, case_papers, exclude)
         else:

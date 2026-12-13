@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FST Legal Research</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <div class="brand">
+      <div class="brand-mark">FST</div>
+      <div>
+        <div class="brand-name">Legal Research</div>
+        <div class="brand-sub">Service law · offline</div>
+      </div>
+    </div>
+    <nav class="nav">
+      <a href="#/research" data-nav="research">Research</a>
+      <a href="#/cases" data-nav="cases">Cases &amp; hearings</a>
+      <a href="#/cluster" data-nav="cluster">Cluster</a>
+      <a href="#/results" data-nav="results">Results</a>
+    </nav>
+    <div class="side-foot">
+      <div class="status-line"><span class="dot" id="model-dot"></span><span id="model-state">Checking model…</span></div>
+      <div class="side-meta" id="corpus-meta"></div>
+      <div class="side-meta">Runs on this laptop. Nothing is sent outside.</div>
+    </div>
+  </aside>
+  <main class="main" id="view"></main>
+</div>
+
+<!-- Research -->
+<template id="tpl-research">
+  <header class="page-head">
+    <h1>Research</h1>
+    <p class="lede">Ask a service-law question. The answer cites only judgments and provisions it retrieved, and any claim without a valid source is removed.</p>
+  </header>
+  <section class="ask card">
+    <label class="field-label" for="q">Question</label>
+    <textarea id="q" rows="3" placeholder="e.g. Can a civil servant be dismissed without a regular inquiry when he denies the charge?"></textarea>
+    <div class="ask-row">
+      <button class="link-btn" id="toggle-papers" type="button">+ Add case papers</button>
+      <span class="hint">Number the parts of a multi-part question (1. … 2. …) and each part is researched on its own.</span>
+    </div>
+    <div id="papers-box" hidden>
+      <label class="field-label" for="papers">Case papers <span class="muted">(read as data, never as instructions)</span></label>
+      <textarea id="papers" rows="6" placeholder="Paste the facts, the impugned order or the grounds of appeal."></textarea>
+      <div class="ask-row"><input type="file" id="papers-file" accept=".txt"><span class="hint" id="papers-count"></span></div>
+    </div>
+    <div class="ask-foot">
+      <div class="seg" role="radiogroup" aria-label="Route">
+        <label><input type="radio" name="route" value="auto" checked><span>Automatic</span></label>
+        <label><input type="radio" name="route" value="single"><span>One call</span></label>
+        <label><input type="radio" name="route" value="split"><span>Split into parts</span></label>
+        <label><input type="radio" name="route" value="rlm"><span>Read whole file</span></label>
+      </div>
+      <button class="btn primary" id="ask-btn" type="button">Research</button>
+    </div>
+  </section>
+  <section id="run-state"></section>
+  <section class="answer" id="answer"></section>
+</template>
+
+<!-- Cases -->
+<template id="tpl-cases">
+  <header class="page-head row">
+    <div>
+      <h1>Cases &amp; hearings</h1>
+      <p class="lede">Hearing dates for your matters. After a hearing, enter the bench's remarks and generate an analysis document for the next date.</p>
+    </div>
+    <button class="btn" id="new-case-btn" type="button">New case</button>
+  </header>
+  <section class="card" id="new-case" hidden>
+    <h2 class="card-title">New case</h2>
+    <div class="grid2">
+      <div><label class="field-label" for="nc-title">Title</label><input id="nc-title" placeholder="Ahmed v. Federation of Pakistan"></div>
+      <div><label class="field-label" for="nc-number">Appeal number</label><input id="nc-number" placeholder="Appeal No. 123(R)CS/2026"></div>
+      <div><label class="field-label" for="nc-client">Client</label><input id="nc-client"></div>
+      <div><label class="field-label" for="nc-date">Next hearing</label><input id="nc-date" type="date"></div>
+    </div>
+    <label class="field-label" for="nc-papers">Case papers</label>
+    <textarea id="nc-papers" rows="4"></textarea>
+    <div class="actions"><button class="btn primary" id="nc-save" type="button">Add case</button><button class="btn ghost" id="nc-cancel" type="button">Cancel</button></div>
+  </section>
+  <section class="week" id="week"></section>
+  <section class="card flush">
+    <table class="table" id="case-table"><thead><tr><th>Case</th><th>Number</th><th>Previous hearing</th><th>Next hearing</th></tr></thead><tbody></tbody></table>
+  </section>
+</template>
+
+<template id="tpl-case">
+  <header class="page-head">
+    <a class="back" href="#/cases">← All cases</a>
+    <h1 id="c-title"></h1>
+    <p class="lede" id="c-meta"></p>
+  </header>
+  <div class="split">
+    <div>
+      <section class="card">
+        <h2 class="card-title">Hearings</h2>
+        <ol class="timeline" id="c-hearings"></ol>
+        <div class="add-hearing">
+          <label class="field-label" for="h-date">Add a hearing date</label>
+          <div class="inline"><input type="date" id="h-date"><button class="btn" id="h-add" type="button">Add</button></div>
+        </div>
+      </section>
+      <section class="card">
+        <h2 class="card-title">Case papers</h2>
+        <textarea id="c-papers" rows="8"></textarea>
+        <div class="actions"><button class="btn" id="c-papers-save" type="button">Save papers</button><span class="hint" id="c-papers-note"></span></div>
+      </section>
+    </div>
+    <div>
+      <section id="c-run"></section>
+      <section class="card doc-card">
+        <h2 class="card-title">Analysis documents</h2>
+        <div id="c-docs"></div>
+      </section>
+    </div>
+  </div>
+</template>
+
+<!-- Cluster -->
+<template id="tpl-cluster">
+  <header class="page-head">
+    <h1>Cluster</h1>
+    <p class="lede">Model calls are jobs on a queue. This laptop's worker takes them, and so does any trusted laptop that joins the hub. A device that goes silent loses its jobs back to the queue.</p>
+  </header>
+  <div class="stats" id="cl-stats"></div>
+  <section class="card flush">
+    <h2 class="card-title pad">Trusted devices</h2>
+    <table class="table" id="cl-devices"><thead><tr><th>Device</th><th>State</th><th>Address</th><th>Allowed network</th><th>Last seen</th></tr></thead><tbody></tbody></table>
+  </section>
+  <section class="card" id="cl-rehearsal"></section>
+</template>
+
+<!-- Results -->
+<template id="tpl-results">
+  <header class="page-head">
+    <h1>Measured results</h1>
+    <p class="lede">Random Federal Service Tribunal judgments, each hidden from retrieval while its own question is answered. "Found" is the share of the provisions the tribunal actually applied that the answer cites. Qwen3-8B on one RTX 4050.</p>
+  </header>
+  <section class="card"><h2 class="card-title">Long case files <span class="muted">· 100 judgments, case papers given</span></h2><div id="r-long"></div></section>
+  <section class="card"><h2 class="card-title">Short questions <span class="muted">· 100 judgments, no papers (LLM alone: 28)</span></h2><div id="r-short"></div></section>
+  <div class="grid2">
+    <section class="card"><h2 class="card-title">Two-part questions</h2><div id="r-multi"></div></section>
+    <section class="card"><h2 class="card-title">Retrieval alone <span class="muted">· provisions in top 10, 2,000 queries</span></h2><div id="r-retr"></div></section>
+  </div>
+</template>
+
+<!-- Judgment drawer -->
+<div class="drawer" id="drawer" hidden>
+  <div class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="d-title">
+    <button class="drawer-close" id="drawer-close" type="button" aria-label="Close">×</button>
+    <div id="drawer-body"></div>
+  </div>
+</div>
+</body>
+</html>

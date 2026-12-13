@@ -25,6 +25,7 @@ from .pipeline.router import Router
 from .retrieval.graph import CorpusGraph
 from .retrieval.hybrid import build_retriever
 from .retrieval.store import Corpus
+from .rlm.structured import StructuredRLM
 from .workflow.store import CaseStore
 
 
@@ -57,7 +58,8 @@ class Service:
         port = int(env["FSTLEGAL_HUB_PORT"]) if env.get("FSTLEGAL_HUB_PORT") else None
         if port:
             serve_in_thread(queue, registry, "0.0.0.0", port, env.get("FSTLEGAL_ADMIN_TOKEN"))
-        router = Router(corpus, retriever, ChatClient(llm_url), queue)
+        rlm = StructuredRLM(corpus, retriever, ChatClient(llm_url), queue)  # D-012
+        router = Router(corpus, retriever, ChatClient(llm_url), queue, rlm=rlm)
         return cls(corpus, graph, router, queue, registry, CaseStore(), llm_url, mode, port,
                    workers)
 
