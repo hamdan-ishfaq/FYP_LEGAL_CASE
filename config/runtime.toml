@@ -36,6 +36,12 @@ repo = "Qwen/Qwen3-8B-GGUF"
 revision = "7c41481f57cb95916b40956ab2f0b139b296d974"
 files = ["Qwen3-8B-Q4_K_M.gguf"]
 
+[models.qwen3_14b]
+# Larger model for the deep research test (reports/deep_research.md); partly in RAM on 6 GB
+repo = "Qwen/Qwen3-14B-GGUF"
+revision = "530227a7d994db8eca5ab5ced2fb692b614357fd"
+files = ["Qwen3-14B-Q4_K_M.gguf"]
+
 [models.rlm_community]
 # Community Q4_K_M of the RLM fine-tune, for early tests until scripts/quantize_rlm.py exists
 repo = "mitkox/rlm-qwen3-8b-v0.1-Q4_K_M-GGUF"

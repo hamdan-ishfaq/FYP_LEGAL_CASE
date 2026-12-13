@@ -29,9 +29,16 @@ class ChatClient:
         default_factory=lambda: {"chat_template_kwargs": {"enable_thinking": False}})
     log: list[dict] = field(default_factory=list)  # every call, for the run trace
 
-    def complete(self, messages: list[dict], json_schema: dict | None = None) -> Completion:
-        body = {"model": self.model, "messages": messages, "temperature": self.temperature,
-                "max_tokens": self.max_tokens, **self.extra_body}
+    def complete(self, messages: list[dict], json_schema: dict | None = None,
+                 max_tokens: int | None = None, temperature: float | None = None,
+                 think: bool = False) -> Completion:
+        """One call. ``think`` lets Qwen3 reason before answering; the reasoning is not
+        returned. ``max_tokens`` and ``temperature`` override the client's defaults."""
+        body = {"model": self.model, "messages": messages,
+                "temperature": self.temperature if temperature is None else temperature,
+                "max_tokens": max_tokens or self.max_tokens, **self.extra_body}
+        if think:
+            body["chat_template_kwargs"] = {"enable_thinking": True}
         if json_schema:
             body["response_format"] = {"type": "json_schema",
                                        "json_schema": {"name": "output", "schema": json_schema}}

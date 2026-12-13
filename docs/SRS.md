@@ -1,7 +1,7 @@
 # Software Requirements Specification
 
 **System:** FST Case-Preparation Assistant: an on-premise legal analysis tool for Federal Service Tribunal practice, using a knowledge graph and distributed recursive language models.
-**Version:** 1.3 · 2026-12-13 (target deployment at the client: master and worker nodes with failover, mobile app, lawyer isolation, data classes, encryption; 1.2: browser app and its security requirements added; 1.1, 2026-12-11: router revised, structured RLM, Layer 2 MVP, judgment structure)
+**Version:** 1.3 · 2026-12-13 (deep research mode and search plan, FR-46, FR-47; target deployment at the client: master and worker nodes with failover, mobile app, lawyer isolation, data classes, encryption; 1.2: browser app and its security requirements added; 1.1, 2026-12-11: router revised, structured RLM, Layer 2 MVP, judgment structure)
 
 Related: [Literature Review](LITERATURE_REVIEW.md) · [System Design](SDS.md) · [Test Plan](TEST_PLAN.md) · [Decisions](DECISIONS.md) · [Implementation Plan](IMPLEMENTATION_PLAN.md)
 
@@ -119,6 +119,8 @@ Priority: **M** must (needed for the system to meet its purpose), **S** should, 
 | FR-38 | For every judgment, record its sections (facts, arguments, reasons, decision), each side's arguments, and for every case it cites whether the court followed, distinguished or did not follow it, or which side's counsel cited it, keeping the sentence each label comes from (D-013). | M | 2 |
 | FR-39 | Generate a case analysis document from the judge's remarks at a hearing: the remarks verbatim, a cited brief on the points raised, the next hearing date, and the list of sources. | M | 9 |
 | FR-40 | Provide a browser app on the lawyer's laptop with four pages: Research (question, optional case papers, route, cited brief with its sources and each cited judgment's graph links, arguments and treatment), Cases (hearings, remarks, analysis), Cluster (devices and jobs by worker) and Results. Long model calls run as background tasks the page polls. | M | 8 |
+| FR-46 | Offer a deep research mode for questions that can wait (hours, not seconds): read the whole case file, screen a wide pool of candidate sources, reason before writing, check every claim against its source, and repeat screening to keep only stable choices. Each step can be switched on alone, and every model call is a queued job shared by all connected workers. | S | FYDP-II |
+| FR-47 | Improve search for provisions the question does not name: rerank candidates with a small local reranker model, add provisions that tribunal judgments of the same kind cite together (from the graph), and adapt the embedding model to FST judgments, all offline. | S | FYDP-II |
 
 ### 3.3 Distributed execution
 
@@ -219,6 +221,7 @@ Measured results are in `reports/mideval_status.md`; each report gives the comma
 | FR-21, FR-23 | Partly: devices are added with a token from the command line (not yet a pairing code in the interface); the app's Cluster tab lists devices and which worker ran each job |
 | FR-22 | Not yet: workers are expected to run the same model files (fetched from the same pinned list) |
 | FR-25, FR-26, FR-29 | Not yet: the app runs for one user on the hub (`127.0.0.1`); designed in SDS 1.4, 2.5 and 5 |
+| FR-46, FR-47 | FYDP-II. Deep research mode built as an experiment (`fstlegal/rlm/deep.py`) and being measured step by step on 30 long case files; search ceiling measured: the top 48 candidates hold 0.79 of the correct provisions |
 | FR-41 to FR-45, NFR-17 to NFR-19 | Designed (SDS 1.4, 2.5, 5); FYDP-II. Today the hub already plays the master role and workers run model jobs only |
 | FR-27 | Partly: case papers as pasted text or .txt upload; PDF/DOCX/OCR not yet |
 | FR-28 | Implemented in the app: each source opens with its text; a cited judgment shows its graph links, arguments and later treatment |

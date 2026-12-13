@@ -277,6 +277,11 @@ Retrieves 8 statute units (those the case papers name, then the top retrieved, t
 - Issues ranked by how many parts raise them; the top three are each searched with graph RAG (3 statutes, 1 case each) on top of the question's 8 statutes and 4 cases.
 - Reduce: one call (3,000-token reply) over the digest of every part and the merged sources; the brief is checked like any other.
 
+### 3.5b Deep research mode and better search (FYDP-II, FR-46, FR-47)
+A lawyer preparing a hearing can wait; deep mode spends more calls for a checked brief (`fstlegal/rlm/deep.py`). Options, each switchable and measured alone: `whole` (every part of the file, up to six issues searched), `wide` (about 30 candidates screened in batches of six, rated 0–3, the relevant ones kept), `think` (one reasoning call before writing), `verify` (each claim checked against its cited sources, unsupported claims removed), `vote` (screening three times, kept by two of three). All calls, the final one included, are queue jobs, so every worker shares one question's work.
+
+Measured limit: today's retrieval puts 0.70 of the correct provisions in the 8 sources the brief sees and 0.79 in the top 48, so deep mode alone can gain at most about ten points; the rest needs better search. Of the provisions missed, a third are routine ones the question never names (Art. 212, procedural rules) and half are the right act but the wrong section. Planned: a local reranker (Qwen3-Reranker-0.6B in llama.cpp) over the top 30–50; a co-citation signal from the graph (provisions tribunal judgments of the same kind cite together); fine-tuning the embedding model on judgment–provision pairs with test judgments held out; weights for the signals learned on a training split. Recall on substantive provisions is reported apart from routine ones.
+
 ### 3.6 Verifier (Phase 6)
 1. **Existence:** every source label resolves to a statute unit or judgment in `corpus.db` (or a private document of the same matter).
 2. **Support:** for each claim, a sub-call receives the claim and the cited passage and answers `supported` / `partly` / `not_supported` in a JSON schema.

@@ -34,6 +34,8 @@ from ..retrieval.graph import CorpusGraph
 from ..retrieval.hybrid import MODES
 from ..retrieval.hybrid import build_retriever as make_retriever
 from ..retrieval.store import Corpus
+from ..rlm.deep import OPTIONS as DEEP_OPTIONS
+from ..rlm.deep import DeepRLM
 from ..rlm.engine import local_rlm
 from ..rlm.structured import StructuredRLM
 
@@ -51,7 +53,8 @@ def case_file(judgment: dict) -> str:
 
 def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool = False,
         sample: int | None = None, seed: int = 1, mode: str = "bm25+graph",
-        embed_url: str | None = None, partial: Path | None = None) -> dict:
+        embed_url: str | None = None, partial: Path | None = None,
+        deep: set[str] | None = None) -> dict:
     corpus = Corpus()
     graph = CorpusGraph(corpus)
     retriever = make_retriever(corpus, graph, mode, embed_url)
@@ -62,6 +65,10 @@ def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool =
         queue = JobQueue()
         pool = [Worker(queue, ChatClient(server), "local-1").start()]
         srlm = StructuredRLM(corpus, retriever, llm, queue)
+    if pipeline == "deep":  # deep research mode: every call a queued job
+        queue = JobQueue()
+        pool = [Worker(queue, ChatClient(server), "local-1").start()]
+        srlm = DeepRLM(corpus, retriever, queue, deep or set())
     resolver = closed_book.Resolver(corpus) if pipeline == "closed" else None
     rows = []
     ids = corpus.judgment_ids_with_questions("fst")
@@ -85,6 +92,9 @@ def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool =
             extra = {"parts": result.parts, "issues": result.issues, "status": result.status,
                      "reason": result.reason, "subcalls": result.subcalls,
                      "tokens": result.tokens}
+            if pipeline == "deep":
+                extra |= {"pool": result.pool, "claims_unsupported": result.claims_unsupported,
+                          "claims_partly": result.claims_partly}
         elif rlm:
             result = rlm.run(question, {"case_file": papers} if papers else None,
                              exclude={jid})
@@ -120,6 +130,7 @@ def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool =
             "all_citations_exist": exists,
             "gold_provisions": len(gold),
             "gold_provisions_cited": len(gold & cited),
+            "units_cited": len({r for r in cited if r in corpus.unit_ids()}),
             "seconds": round(seconds, 1), **extra,
         })
         print(f"{jid}: kept {len(kept)}, removed {len(brief.dropped_claims)}, "
@@ -138,7 +149,16 @@ def run(limit: int | None, server: str, pipeline: str = "baseline", long: bool =
         "mean_invalid_citations": mean(r["invalid_citations"] for r in rows),
         "mean_seconds": mean(r["seconds"] for r in rows),
         "mean_tokens": mean(r["tokens"] for r in rows),
+        "mean_units_cited": mean(r.get("units_cited", 0) for r in rows),
+        # share of cited provisions the tribunal applied (a lower bound: the gold list
+        # holds only what the judgment records as applied)
+        "provision_precision": (sum(r["gold_provisions_cited"] for r in with_gold)
+                                / max(1, sum(r.get("units_cited", 0) for r in with_gold))),
     }
+    if pipeline == "deep":
+        summary |= {"options": sorted(deep or ()), "mean_pool": mean(r["pool"] for r in rows),
+                    "claims_unsupported": sum(r["claims_unsupported"] for r in rows),
+                    "claims_partly": sum(r["claims_partly"] for r in rows)}
     if srlm:
         summary |= {"mean_parts": mean(r["parts"] for r in rows),
                     "mean_subcalls": mean(r["subcalls"] for r in rows)}
@@ -157,17 +177,20 @@ def main() -> None:
     parser.add_argument("--sample", type=int, help="a random N judgments (see --seed)")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--server", default="http://127.0.0.1:8080")
-    parser.add_argument("--pipeline", choices=("baseline", "closed", "rlm", "srlm"),
+    parser.add_argument("--pipeline", choices=("baseline", "closed", "rlm", "srlm", "deep"),
                         default="baseline")
     parser.add_argument("--long", action="store_true", help="add a long case file to each question")
     parser.add_argument("--retrieval", choices=MODES, default="bm25+graph",
                         help="retrieval mode; a mode without +graph is vanilla RAG")
     parser.add_argument("--embed-url", help="embeddings server for dense and hybrid modes")
+    parser.add_argument("--deep", default="", help=f"deep-mode options, comma-separated: "
+                        f"{','.join(DEEP_OPTIONS)}")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     partial = args.out.with_suffix(".partial.json") if args.out else None
     result = run(args.limit, args.server, args.pipeline, args.long, args.sample, args.seed,
-                 args.retrieval, args.embed_url, partial)
+                 args.retrieval, args.embed_url, partial,
+                 {o for o in args.deep.split(",") if o})
     print(json.dumps(result["summary"], indent=2))
     if args.out:
         args.out.write_text(json.dumps(result, indent=2), encoding="utf-8")

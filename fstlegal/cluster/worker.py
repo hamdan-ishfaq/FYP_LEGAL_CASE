@@ -17,7 +17,9 @@ def run_job(llm: ChatClient, job: Job) -> dict:
     p = job.payload
     if job.kind != "chat":
         raise ValueError(f"unknown job kind {job.kind!r}")
-    out = llm.complete(p["messages"], p.get("json_schema"))
+    # per-job options (deep research mode); passed only when set
+    options = {k: p[k] for k in ("max_tokens", "temperature", "think") if p.get(k) is not None}
+    out = llm.complete(p["messages"], p.get("json_schema"), **options)
     return {"text": out.text, "prompt_tokens": out.prompt_tokens,
             "completion_tokens": out.completion_tokens, "seconds": out.seconds}
 
