@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import httpx
 
@@ -28,6 +29,15 @@ class ChatClient:
     extra_body: dict = field(
         default_factory=lambda: {"chat_template_kwargs": {"enable_thinking": False}})
     log: list[dict] = field(default_factory=list)  # every call, for the run trace
+
+    def model_name(self) -> str | None:
+        """The model the server has loaded, or None if it cannot be asked."""
+        try:
+            r = httpx.get(f"{self.base_url}/v1/models", timeout=5)
+            r.raise_for_status()
+            return Path(r.json()["data"][0]["id"].replace("\\", "/")).name
+        except (httpx.HTTPError, KeyError, IndexError, ValueError):
+            return None
 
     def complete(self, messages: list[dict], json_schema: dict | None = None,
                  max_tokens: int | None = None, temperature: float | None = None,

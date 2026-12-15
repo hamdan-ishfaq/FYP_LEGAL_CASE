@@ -166,3 +166,14 @@ def test_device_cannot_touch_a_local_workers_jobs(hub):
         "ok": False}
     assert reap(queue, registry) == {}  # a silent device does not release local jobs
     assert queue.worker_of(job_id) == "local-1"
+
+
+def test_a_device_with_another_model_gets_no_jobs():
+    registry = Registry()
+    token = registry.add_device("a")
+    app = create_app(JobQueue(), registry, model="Qwen3-8B.gguf", claim_wait=0.1)
+    client = TestClient(app, headers={"Authorization": f"Bearer {token}"})
+    assert client.post("/jobs/claim").status_code == 409
+    assert client.post("/jobs/claim", json={"info": {"model": "other"}}).status_code == 409
+    ok = client.post("/jobs/claim", json={"info": {"model": "Qwen3-8B.gguf"}})
+    assert ok.status_code == 200

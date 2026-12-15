@@ -26,3 +26,11 @@ runtime/
 # local state: case records and trusted-device tokens never go in git
 data/workflow/
 data/cluster/
+
+# demo logs and the worker token; NER venv and training data
+data/demo/
+data/ner/
+.venv-ner/
+
+# etcd data of this node (leader key, no case data)
+data/etcd/

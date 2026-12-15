@@ -48,7 +48,7 @@
     <div id="papers-box" hidden>
       <label class="field-label" for="papers">Case papers <span class="muted">(read as data, never as instructions)</span></label>
       <textarea id="papers" rows="6" placeholder="Paste the facts, the impugned order or the grounds of appeal."></textarea>
-      <div class="ask-row"><input type="file" id="papers-file" accept=".txt"><span class="hint" id="papers-count"></span></div>
+      <div class="ask-row"><input type="file" id="papers-file" accept=".pdf,.docx,.txt" aria-label="Upload case papers"><span class="hint" id="papers-count"></span></div>
     </div>
     <div class="ask-foot">
       <div class="seg" role="radiogroup" aria-label="Route">
@@ -57,6 +57,7 @@
         <label><input type="radio" name="route" value="split"><span>Split into parts</span></label>
         <label><input type="radio" name="route" value="rlm"><span>Read whole file</span></label>
       </div>
+      <label class="check"><input type="checkbox" id="check-claims"><span>Check each claim (slower)</span></label>
       <button class="btn primary" id="ask-btn" type="button">Research</button>
     </div>
   </section>
@@ -85,6 +86,7 @@
     <textarea id="nc-papers" rows="4"></textarea>
     <div class="actions"><button class="btn primary" id="nc-save" type="button">Add case</button><button class="btn ghost" id="nc-cancel" type="button">Cancel</button></div>
   </section>
+  <div id="due"></div>
   <section class="week" id="week"></section>
   <section class="card flush">
     <table class="table" id="case-table"><thead><tr><th>Case</th><th>Number</th><th>Previous hearing</th><th>Next hearing</th></tr></thead><tbody></tbody></table>
@@ -102,6 +104,8 @@
       <section class="card">
         <h2 class="card-title">Hearings</h2>
         <ol class="timeline" id="c-hearings"></ol>
+        <label class="field-label" for="c-remind">Remind me this many days before a hearing</label>
+        <input type="number" id="c-remind" min="0" max="60">
         <div class="add-hearing">
           <label class="field-label" for="h-date">Add a hearing date</label>
           <div class="inline"><input type="date" id="h-date"><button class="btn" id="h-add" type="button">Add</button></div>
@@ -109,7 +113,8 @@
       </section>
       <section class="card">
         <h2 class="card-title">Case papers</h2>
-        <textarea id="c-papers" rows="8"></textarea>
+        <textarea id="c-papers" rows="8" aria-label="Case papers"></textarea>
+        <div class="ask-row"><input type="file" id="c-file" accept=".pdf,.docx,.txt" aria-label="Upload case papers"></div>
         <div class="actions"><button class="btn" id="c-papers-save" type="button">Save papers</button><span class="hint" id="c-papers-note"></span></div>
       </section>
     </div>
@@ -145,6 +150,7 @@
   </header>
   <section class="card"><h2 class="card-title">Long case files <span class="muted">· 100 judgments, case papers given</span></h2><div id="r-long"></div></section>
   <section class="card"><h2 class="card-title">Short questions <span class="muted">· 100 judgments, no papers (LLM alone: 28)</span></h2><div id="r-short"></div></section>
+  <section class="card"><h2 class="card-title">Named entities <span class="muted">· held-out Supreme Court judgments, exact-span F1</span></h2><div id="r-ner"></div></section>
   <div class="grid2">
     <section class="card"><h2 class="card-title">Two-part questions</h2><div id="r-multi"></div></section>
     <section class="card"><h2 class="card-title">Retrieval alone <span class="muted">· provisions in top 10, 2,000 queries</span></h2><div id="r-retr"></div></section>

@@ -107,6 +107,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--modes", nargs="+", default=["bm25", "bm25+graph"], choices=MODES)
     parser.add_argument("--out", type=Path, help="write results as JSON")
+    parser.add_argument("--entities", default="", help="entity edges retrieval may use, "
+                        "comma-separated: refers,orgs (D-014)")
     parser.add_argument("--embed-url", help="OpenAI-compatible embeddings server")
     parser.add_argument("--embed-model", default="embedding")
     parser.add_argument("--embed-collections", nargs="+", metavar="COLLECTION",
@@ -116,7 +118,7 @@ def main() -> None:
     args = parser.parse_args()
 
     corpus = Corpus()
-    graph = CorpusGraph(corpus)
+    graph = CorpusGraph(corpus, tuple(s for s in args.entities.split(",") if s))
     ignore = common_units(corpus, graph, args.ignore_common) if args.ignore_common else set()
     queries = build_queries(corpus, graph, ignore)
     index = embedder = None
@@ -128,6 +130,7 @@ def main() -> None:
         index = VectorIndex.build(corpus, embedder, corpus.path.parent, collections)
 
     results = {"corpus_hash": corpus.content_hash, "queries": len(queries),
+               "entity_signals": sorted(graph.entity_signals),
                "ignored_gold_units": sorted(ignore),
                "judgments": len({q.judgment_id for q in queries}),
                "modes": {"popularity (control)": evaluate_popularity(graph, queries)}}

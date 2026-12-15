@@ -6,6 +6,8 @@ court treated the cases it cites. Rule-based, from the wording of the judgments.
                 the operative order already found by the corpus build
     arguments   sentences in which counsel or a party contends, argues, submits ... with the
                 side (appellant or department) and follow-on sentences ("He further ...")
+    points      sentences in which the court states the point(s) for determination
+    principles  sentences in which the court states a settled principle or its own view
     treatments  for every citation edge, the sentence that cites the case: relied on or
                 followed by the court, distinguished, not followed, cited by one side's counsel,
                 or only referred to
@@ -43,6 +45,28 @@ _REASONS = re.compile(r"\b(we have (?:heard|considered|gone through|perused|exam
                       r"(?:after|having) (?:hearing|heard|considered|perused)|"
                       r"arguments? (?:heard|have been heard)|record perused|"
                       r"we are of the (?:view|opinion|considered))", re.I)
+
+_POINT = re.compile(
+    r"\b(?:points? (?:for|of) (?:determination|consideration)|"
+    r"(?:short|sole|only|main|crucial|moot|pivotal) (?:question|point|controversy|issue)\b|"
+    r"(?:question|point|issue)s? (?:which |that )?(?:requir\w+|arises?|arisen|falls? for|before us|"
+    r"involved|to be (?:decided|determined|resolved)|"
+    r"for (?:our )?(?:determination|decision|consideration)))", re.I)
+_PRINCIPLE = re.compile(
+    r"\b(?:it is (?:a |now )?(?:by now )?(?:well[- ]?settled|settled|established|trite)\b|"
+    r"(?:well[- ]settled|settled) (?:law|principle|proposition)|"
+    r"we are of the (?:considered )?(?:view|opinion) that|"
+    r"the law is (?:by now )?(?:well[- ])?settled|it has been held (?:that|by))", re.I)
+
+
+def statements(sents: list[str], pattern: re.Pattern, limit: int = 3) -> list[str]:
+    """Up to ``limit`` sentences in which the court itself (not a party) uses the cue."""
+    def argued(s: str) -> bool:  # counsel or a party speaking, whichever side
+        verb = _VERB.search(s)
+        return bool(verb and _SPEAKER.search(s[:verb.start()]))
+
+    return [s[:600] for s in sents if pattern.search(s) and not argued(s)][:limit]
+
 
 TREATMENTS = {  # checked in this order; the court's own words, not counsel's
     "not_followed": re.compile(r"\b(overruled|per incuriam|not good law|not followed|"
@@ -164,6 +188,9 @@ def treatments(text: str, cited: list[tuple[str, str]]) -> list[dict]:
 
 _SCHEMA = """
 DROP TABLE IF EXISTS sections; DROP TABLE IF EXISTS arguments; DROP TABLE IF EXISTS treatments;
+DROP TABLE IF EXISTS statements;
+CREATE TABLE statements (judgment_id TEXT, kind TEXT, text TEXT);
+CREATE INDEX statements_j ON statements(judgment_id);
 CREATE TABLE sections (judgment_id TEXT PRIMARY KEY, facts TEXT, arguments TEXT, reasons TEXT,
                        decision TEXT);
 CREATE TABLE arguments (judgment_id TEXT, ord INTEGER, side TEXT, text TEXT);
@@ -198,7 +225,13 @@ def build(corpus: Corpus | None = None, path: Path = DEFAULT_PATH,
             con.execute("INSERT INTO sections VALUES (?, ?, ?, ?, ?)",
                         (jid, sec["facts"], sec["arguments"], sec["reasons"], sec["decision"]))
             counts[f"{collection}:with_reasons"] += bool(sec["reasons"])
-            args = arguments(sentences(text))
+            sents = sentences(text)
+            for kind, pattern in (("point", _POINT), ("principle", _PRINCIPLE)):
+                found = statements(sents, pattern)
+                counts[f"{collection}:with_{kind}"] += bool(found)
+                con.executemany("INSERT INTO statements VALUES (?, ?, ?)",
+                                [(jid, kind, s) for s in found])
+            args = arguments(sents)
             counts[f"{collection}:with_arguments"] += bool(args)
             con.executemany("INSERT INTO arguments VALUES (?, ?, ?, ?)",
                             [(jid, n, side, s) for n, (_, side, s) in enumerate(args)])

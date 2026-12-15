@@ -52,8 +52,8 @@ files = ["rlm-qwen3-8b-v0.1-q4_k_m.gguf"]
 [serve.chat]
 model = "qwen3_8b"            # key under [models]; switch to the quantized RLM model when built
 port = 8080
-ctx_size = 8192
-gpu_layers = 99               # all 36 layers fit in 6 GB at this context size
+ctx_size = 12288             # as used for the measured runs (docs/HANDOFF.md)
+gpu_layers = 99               # all 36 layers fit in 6 GB at this context size (q8 KV cache)
 parallel = 1                  # server slots; 2 is the one-node control for H2
 extra = ["--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--jinja", "--load-mode", "none"]
 

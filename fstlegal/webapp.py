@@ -16,6 +16,8 @@ Safety measures in this layer:
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import os
 import threading
@@ -33,8 +35,10 @@ from pydantic import BaseModel, Field
 
 from .pipeline.baseline import SECTIONS, render
 from .pipeline.router import choose_route
+from .rlm.deep import DeepRLM
 from .service import Service
 from .workflow.analysis import generate
+from .workflow.extract import paper_text
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "app" / "web" / "static"
@@ -96,7 +100,8 @@ def brief_json(svc: Service, brief) -> dict | None:
         "sections": {name: brief.sections.get(name, []) for name in SECTIONS},
         "sources": [{"label": s.label, "citation": s.citation, "text": s.text,
                      "ref_id": s.ref_id, "law_since": s.law_since,
-                     "is_case": svc.corpus.judgment(s.ref_id) is not None}
+                     "is_case": svc.corpus.judgment(s.ref_id) is not None,
+                     "treatment": svc.treatment_counts(s.ref_id)}
                     for s in sorted(brief.sources.values(), key=_label_key)],
         "dropped": len(brief.dropped_claims),
         "markdown": render(brief),
@@ -148,8 +153,10 @@ def results() -> dict:
                          "seconds": round(sum(r[k]["seconds"] for r in rows) / len(rows))}
                      for k in ("single", "split")}
         multipart["runs"] = len(rows)
+    ner = REPORTS / "ner_eval.json"
     return {"short": [r for r in short if r], "long": [r for r in long if r],
             "multipart": multipart,
+            "ner": json.loads(ner.read_text())["test"] if ner.exists() else None,
             "retrieval": [{"setup": "BM25", "recall10": 0.240},
                           {"setup": "Dense", "recall10": 0.209},
                           {"setup": "Hybrid (vanilla)", "recall10": 0.239},
@@ -163,6 +170,7 @@ class ResearchIn(BaseModel):
     question: str = Field(min_length=3, max_length=4000)
     papers: str = Field(default="", max_length=400_000)
     route: str = "auto"  # auto | single | split | rlm
+    check: bool = False  # check every claim against its sources (FR-13); one call a claim
 
 
 class CaseIn(BaseModel):
@@ -184,6 +192,15 @@ class RemarksIn(BaseModel):
 
 class PapersIn(BaseModel):
     papers: str = Field(max_length=400_000)
+
+
+class FileIn(BaseModel):
+    name: str = Field(max_length=300)
+    data: str = Field(max_length=14_000_000)  # base64
+
+
+class RemindIn(BaseModel):
+    days: int = Field(ge=0, le=60)
 
 
 def create_app(svc: Service | None = None) -> FastAPI:
@@ -248,9 +265,23 @@ def create_app(svc: Service | None = None) -> FastAPI:
             route = choose_route(body.question, body.papers, use_rlm=False)
         if route == "rlm" and not body.papers.strip():
             raise HTTPException(400, "Reading the whole file needs case papers.")
-        tid = tasks.submit("research", lambda: routed_json(
-            s, s.router.run(body.question.strip(), body.papers, route=route)))
-        return {"task": tid, "route": route}
+        def run():
+            routed = s.router.run(body.question.strip(), body.papers, route=route)
+            checked = None
+            if body.check and routed.brief:
+                verifier = DeepRLM(s.corpus, s.router.retriever, s.queue, {"verify"})
+                unsupported, partly = verifier.verify(routed.brief)
+                checked = {"unsupported": unsupported, "partly": partly}
+            return {**routed_json(s, routed), "checked": checked}
+        return {"task": tasks.submit("research", run), "route": route}
+
+    @app.post("/api/extract")
+    def extract(body: FileIn):
+        try:
+            data = base64.b64decode(body.data, validate=True)
+        except binascii.Error as e:
+            raise HTTPException(400, "the file did not arrive intact") from e
+        return {"text": paper_text(body.name, data)}
 
     @app.get("/api/tasks/{tid}")
     def task(tid: str):
@@ -273,7 +304,7 @@ def create_app(svc: Service | None = None) -> FastAPI:
     @app.get("/api/cases")
     def cases():
         s = S()
-        return {"cases": s.store.cases(), "upcoming": s.store.upcoming(7)}
+        return {"cases": s.store.cases(), "upcoming": s.store.upcoming(7), "due": s.store.due()}
 
     @app.post("/api/cases")
     def add_case(body: CaseIn):
@@ -301,6 +332,14 @@ def create_app(svc: Service | None = None) -> FastAPI:
         if s.store.case(cid) is None:
             raise HTTPException(404, "no such case")
         s.store.update_case(cid, papers=body.papers)
+        return {"ok": True}
+
+    @app.put("/api/cases/{cid}/reminder")
+    def set_reminder(cid: int, body: RemindIn):
+        s = S()
+        if s.store.case(cid) is None:
+            raise HTTPException(404, "no such case")
+        s.store.update_case(cid, remind_days=body.days)
         return {"ok": True}
 
     @app.post("/api/cases/{cid}/hearings")
@@ -356,6 +395,9 @@ def create_app(svc: Service | None = None) -> FastAPI:
 
 def main() -> None:
     import uvicorn
+    if os.environ.get("FSTLEGAL_DIE_WITH_SUPERVISOR"):
+        from .cluster.coord import die_with_supervisor
+        die_with_supervisor()
     svc = Service.start()
     print(f"FST research: http://127.0.0.1:{PORT}  (this laptop only)")
     uvicorn.run(create_app(svc), host="127.0.0.1", port=PORT, log_level="warning")

@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS cases (
     client TEXT NOT NULL DEFAULT '',
     papers TEXT NOT NULL DEFAULT '',
     closed INTEGER NOT NULL DEFAULT 0,
-    created REAL NOT NULL
+    created REAL NOT NULL,
+    remind_days INTEGER NOT NULL DEFAULT 3
 );
 CREATE TABLE IF NOT EXISTS hearings (
     id INTEGER PRIMARY KEY,
@@ -57,6 +58,8 @@ class CaseStore:
         self.con.row_factory = sqlite3.Row
         self.con.execute("PRAGMA foreign_keys = ON")
         self.con.executescript(_SCHEMA)
+        if "remind_days" not in {r["name"] for r in self.con.execute("PRAGMA table_info(cases)")}:
+            self.con.execute("ALTER TABLE cases ADD COLUMN remind_days INTEGER NOT NULL DEFAULT 3")
 
     def _do(self, sql: str, params: tuple = ()) -> sqlite3.Cursor:
         with self._lock:
@@ -73,7 +76,7 @@ class CaseStore:
                          time.time())).lastrowid
 
     def update_case(self, case_id: int, **fields) -> None:
-        allowed = {"title", "number", "court", "client", "papers", "closed"}
+        allowed = {"title", "number", "court", "client", "papers", "closed", "remind_days"}
         if not fields or set(fields) - allowed:
             raise ValueError(f"can update only {sorted(allowed)}")
         cols = ", ".join(f"{k} = ?" for k in fields)
@@ -103,6 +106,17 @@ class CaseStore:
             "WHERE c.closed = 0 AND h.date BETWEEN ? AND ? ORDER BY h.date, c.title",
             (t.isoformat(), (t + timedelta(days=days)).isoformat())).fetchall()
         return [dict(r) for r in rows]
+
+    def due(self, today: str | date | None = None) -> list[dict]:
+        """Hearings whose case's reminder has come up: no further away than that case's
+        ``remind_days``. The soonest first."""
+        t = date.fromisoformat(_iso(today or date.today()))
+        rows = self._do(
+            "SELECT h.id, h.case_id, h.date, c.title, c.remind_days FROM hearings h "
+            "JOIN cases c ON c.id = h.case_id WHERE c.closed = 0 AND h.date >= ? "
+            "ORDER BY h.date, c.title", (t.isoformat(),)).fetchall()
+        return [dict(r, days=days) for r in rows
+                if (days := (date.fromisoformat(r["date"]) - t).days) <= r["remind_days"]]
 
     # hearings
     def add_hearing(self, case_id: int, when: str | date, remarks: str = "") -> int:

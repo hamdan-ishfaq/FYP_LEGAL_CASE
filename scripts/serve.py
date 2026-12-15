@@ -6,6 +6,7 @@ Settings come from [serve.*] in config/runtime.toml.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tomllib
@@ -35,4 +36,4 @@ if __name__ == "__main__":
     role = sys.argv[1] if len(sys.argv) > 1 else "chat"
     cmd = command(role, sys.argv[2] if len(sys.argv) > 2 else None)  # optional [models] key
     print(" ".join(cmd), flush=True)
-    sys.exit(subprocess.call(cmd))
+    os.execv(cmd[0], cmd) if sys.platform != "win32" else sys.exit(subprocess.call(cmd))

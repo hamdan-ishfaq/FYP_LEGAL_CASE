@@ -1,3 +1,4 @@
+from fstlegal.corpus import structure
 from fstlegal.corpus.structure import arguments, sections, sentences, side_of, treatments
 
 TEXT = (
@@ -43,3 +44,13 @@ def test_treatment_by_counsel_and_by_court():
     assert out == {"1999 SCMR 100": "cited_by_appellant",
                    "2005 PLC (C.S.) 55": "cited_by_department",  # first place it is cited
                    "PLD 1990 SC 612": "followed"}
+
+
+def test_points_and_principles_are_the_courts_own():
+    sents = [
+        "The point for determination is whether the appeal is time barred.",
+        "Learned counsel contended that it is settled law that no one be condemned unheard.",
+        "It is well settled law that a time barred departmental appeal is incompetent.",
+    ]
+    assert structure.statements(sents, structure._POINT) == sents[:1]
+    assert structure.statements(sents, structure._PRINCIPLE) == sents[2:]

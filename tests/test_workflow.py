@@ -1,8 +1,13 @@
+import io
+import zipfile
+
+import pymupdf
 import pytest
 
 from fstlegal.pipeline.baseline import SECTIONS, Brief, Source
 from fstlegal.pipeline.router import Routed
 from fstlegal.workflow.analysis import generate, question_from_remarks
+from fstlegal.workflow.extract import paper_text
 from fstlegal.workflow.store import CaseStore
 
 
@@ -79,3 +84,27 @@ def test_analysis_needs_remarks_and_a_matching_hearing(store):
         generate(store, FakeRouter(), 1, 2)  # no remarks entered yet
     with pytest.raises(ValueError):
         generate(store, FakeRouter(), 2, 1)  # hearing belongs to another case
+
+
+def test_a_reminder_shows_within_the_cases_lead_time():
+    store = CaseStore(":memory:")
+    cid = store.add_case("A v. B")
+    store.add_hearing(cid, "2026-01-10")
+    assert store.due(today="2026-01-06") == []
+    assert [h["days"] for h in store.due(today="2026-01-07")] == [3]
+    store.update_case(cid, remind_days=7)
+    assert [h["days"] for h in store.due(today="2026-01-03")] == [7]
+
+
+def test_uploaded_papers_are_read_or_refused():
+    assert paper_text("a.txt", b" facts ") == "facts"
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 72), "The appellant was removed.")
+    assert "appellant was removed" in paper_text("a.pdf", doc.tobytes())
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("word/document.xml", "<w:p><w:t>One &amp; two</w:t></w:p>")
+    assert paper_text("a.docx", buf.getvalue()) == "One & two"
+    for name, data in (("a.exe", b"x"), ("a.pdf", b"not a pdf"), ("a.txt", b"  ")):
+        with pytest.raises(ValueError):
+            paper_text(name, data)

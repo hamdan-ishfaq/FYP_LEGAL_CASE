@@ -28,11 +28,12 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from .queue import JobQueue
 from .registry import Device, Registry
+from .replica import snapshot
 
 DEFAULT_DIR = Path(__file__).resolve().parents[2] / "data" / "cluster"
 
@@ -62,7 +63,8 @@ def reap(queue: JobQueue, registry: Registry) -> dict[str, int]:
 
 
 def create_app(queue: JobQueue, registry: Registry, admin_token: str | None = None,
-               claim_wait: float = 20.0, reap_every: float = 5.0) -> FastAPI:
+               claim_wait: float = 20.0, reap_every: float = 5.0,
+               model: str | None = None, replicate: dict[str, Path] | None = None) -> FastAPI:
     stop = threading.Event()
 
     def reaper() -> None:
@@ -93,7 +95,10 @@ def create_app(queue: JobQueue, registry: Registry, admin_token: str | None = No
         return {"ok": True}
 
     @app.post("/jobs/claim")
-    def claim(dev: Device = Depends(device)) -> dict:
+    def claim(body: Heartbeat | None = None, dev: Device = Depends(device)) -> dict:
+        theirs = body.info.get("model") if body else None
+        if model and theirs != model:  # FR-22: answers must come from the same model
+            raise HTTPException(409, f"this hub runs {model}, the device runs {theirs}")
         deadline = time.time() + claim_wait
         while True:
             job = queue.claim(lease_owner(dev.name))
@@ -116,20 +121,31 @@ def create_app(queue: JobQueue, registry: Registry, admin_token: str | None = No
     def fail(job_id: str, body: Failure, dev: Device = Depends(device)) -> dict:
         return {"ok": queue.fail(job_id, lease_owner(dev.name), body.error)}
 
-    @app.get("/nodes")
-    def nodes(x_admin_token: str = Header(default="")) -> list[dict]:
+    def admin(x_admin_token: str = Header(default="")) -> None:
         if not admin_token or not hmac.compare_digest(x_admin_token, admin_token):
             raise HTTPException(403, "admin token required")
+
+    @app.get("/nodes", dependencies=[Depends(admin)])
+    def nodes() -> list[dict]:
         return registry.devices()
+
+    @app.get("/replica/{name}", dependencies=[Depends(admin)])
+    def replica(name: str) -> Response:
+        """A consistent copy of one state file, for the standby (FR-42)."""
+        if name not in (replicate or {}):
+            raise HTTPException(404, "no such file")
+        return Response(snapshot(replicate[name]), media_type="application/octet-stream")
 
     return app
 
 
 def serve_in_thread(queue: JobQueue, registry: Registry, host: str, port: int,
-                    admin_token: str | None = None):
+                    admin_token: str | None = None, model: str | None = None,
+                    replicate: dict[str, Path] | None = None):
     """Run the hub next to the code that owns ``queue``. Returns the uvicorn server."""
     import uvicorn
-    server = uvicorn.Server(uvicorn.Config(create_app(queue, registry, admin_token),
+    app = create_app(queue, registry, admin_token, model=model, replicate=replicate)
+    server = uvicorn.Server(uvicorn.Config(app,
                                            host=host, port=port, log_level="warning"))
     threading.Thread(target=server.run, daemon=True, name="hub").start()
     return server

@@ -7,6 +7,12 @@ const TITLES = {
   law_changes: "Law changed since", opposing_arguments: "Likely opposing arguments",
   our_arguments: "Arguments in our favour", checklist: "Preparation checklist",
 };
+const ENTITY_TITLES = {
+  PERSON: "People", ORG: "Organisations", RESPONDENT: "Respondents", LOCATION: "Places",
+  CASE_NUMBER: "Case numbers", LOWER_CASE_NUMBER: "Lower case numbers", APPEALED_COURT: "Courts appealed from",
+  LEGAL_REF: "Legal references", CASE_CITED: "Cases cited", COURT_CITED: "Courts cited",
+  DATE: "Dates", MONEY: "Amounts", FIR_NUMBER: "FIR numbers",
+};
 const ROUTES = { single: "One call", split: "Split into parts", rlm: "Read whole file" };
 
 function el(tag, attrs, ...kids) {
@@ -64,6 +70,22 @@ async function waitTask(tid, box, label) {
   }
 }
 
+// ------------------------------------------------------------------ files
+
+// The server reads PDF and DOCX; the page only sends the bytes and takes the text back.
+async function readPapers(file, textarea, note) {
+  try {
+    const data = await new Promise((ok, fail) => {
+      const r = new FileReader();
+      r.onload = () => ok(String(r.result).split(",", 2)[1] || "");
+      r.onerror = () => fail(new Error("The file could not be opened."));
+      r.readAsDataURL(file);
+    });
+    textarea.value = (await api("/api/extract", { method: "POST", body: { name: file.name, data } })).text;
+    note.textContent = `${textarea.value.length.toLocaleString()} characters`;
+  } catch (e) { note.textContent = e.message; }
+}
+
 // ------------------------------------------------------------------ brief
 
 function renderBrief(b, onCite) {
@@ -75,7 +97,7 @@ function renderBrief(b, onCite) {
     wrap.append(el("h3", {}, title));
     if (!claims.length) { wrap.append(el("p", { class: "empty-sec" }, "Nothing the sources support.")); continue; }
     wrap.append(el("ul", { class: "claims" }, claims.map((c) =>
-      el("li", {}, c.text, c.sources.map((l) => el("button", { class: "cite", type: "button", "data-label": l, onclick: () => onCite(l) }, l))))));
+      el("li", {}, c.text, c.partly ? el("span", { class: "pill" }, "partly supported") : null, c.sources.map((l) => el("button", { class: "cite", type: "button", "data-label": l, onclick: () => onCite(l) }, l))))));
   }
   return wrap;
 }
@@ -90,6 +112,7 @@ function renderSources(sources, ctx) {
         el("span", { class: "src-label" }, s.label), el("span", { class: "src-cite" }, s.citation)),
       body,
       s.law_since.map((w) => el("div", { class: "src-warn" }, w)),
+      Object.keys(s.treatment || {}).length ? el("div", { class: "hint" }, "Later judgments: " + Object.entries(s.treatment).map(([k, n]) => `${k.replaceAll("_", " ")} ${n}`).join(" · ")) : null,
       s.is_case ? el("div", { class: "src-act" }, el("button", { class: "link-btn", type: "button", onclick: () => openJudgment(s.ref_id) }, "Arguments, treatment and graph links →")) : null);
     box.append(item);
   }
@@ -118,8 +141,10 @@ function renderAnswer(res, target) {
     el("span", {}, el("b", {}, `${res.seconds} s`), " on the model"),
     el("span", {}, el("b", {}, res.tokens.toLocaleString()), " tokens"),
     el("span", {}, el("b", {}, claims), " claims kept, ", el("b", {}, res.brief.dropped), " removed for citing nothing valid"),
+    res.checked ? el("span", {}, el("b", {}, res.checked.unsupported), " unsupported removed, ", el("b", {}, res.checked.partly), " partly") : null,
     res.workers.length ? el("span", {}, "jobs run by ", el("b", {}, [...new Set(res.workers)].join(", "))) : null);
-  const left = el("div", {}, meta, res.note ? el("div", { class: "note" }, res.note) : null, renderBrief(res.brief, cite));
+  const note = claims ? res.note : "Nothing in the retrieved sources supports an answer to this question.";
+  const left = el("div", {}, meta, note ? el("div", { class: "note" }, note) : null, renderBrief(res.brief, cite));
   left.lastChild.append(el("div", { class: "brief-foot" },
     el("span", {}, "A research aid built only from the cited sources. Not legal advice."),
     el("button", { class: "btn", type: "button", onclick: () => download("brief.md", res.brief.markdown) }, "Download")));
@@ -145,7 +170,7 @@ function viewResearch() {
   $("#toggle-papers", v).onclick = () => { box.hidden = !box.hidden; $("#toggle-papers", v).textContent = box.hidden ? "+ Add case papers" : "− Hide case papers"; };
   const count = () => { const n = $("#papers", v).value.length; $("#papers-count", v).textContent = n ? `${n.toLocaleString()} characters` : ""; };
   $("#papers", v).oninput = count;
-  $("#papers-file", v).onchange = async (e) => { const f = e.target.files[0]; if (f) { $("#papers", v).value = await f.text(); count(); } };
+  $("#papers-file", v).onchange = async (e) => { const f = e.target.files[0]; if (f) await readPapers(f, $("#papers", v), $("#papers-count", v)); };
   if (lastResearch) {
     $("#q", v).value = lastResearch.q; $("#papers", v).value = lastResearch.papers;
     if (lastResearch.papers) { box.hidden = false; count(); }
@@ -159,7 +184,8 @@ function viewResearch() {
     $("#answer", v).replaceChildren();
     const state = $("#run-state", v);
     try {
-      const { task, route: chosen } = await api("/api/research", { method: "POST", body: { question: q, papers, route } });
+      const check = $("#check-claims", v).checked;
+      const { task, route: chosen } = await api("/api/research", { method: "POST", body: { question: q, papers, route, check } });
       const label = chosen === "split" ? "Researching each part, then joining them" : chosen === "rlm" ? "Reading the whole case file in parts" : "Retrieving sources and drafting the brief";
       const res = await waitTask(task, state, label);
       if (res) { lastResearch = { q, papers, res }; if (document.body.contains(v)) renderAnswer(res, $("#answer", v)); }
@@ -182,7 +208,9 @@ async function viewCases() {
       location.hash = `#/cases/${id}`;
     } catch (e) { alertInline(form, e.message); }
   };
-  const { cases, upcoming } = await api("/api/cases");
+  const { cases, upcoming, due } = await api("/api/cases");
+  $("#due", v).append(...due.map((h) => el("a", { class: "note", href: `#/cases/${h.case_id}` },
+    `Reminder: ${h.title} is heard ${h.days === 0 ? "today" : h.days === 1 ? "tomorrow" : `in ${h.days} days`} (${fmtDate(h.date)}).`)));
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const week = $("#week", v);
   for (let i = 0; i < 7; i++) {
@@ -237,7 +265,8 @@ async function viewCase(id) {
     $("#c-title", v).textContent = c.title;
     $("#c-meta", v).textContent = [c.number, c.court, c.client && `Client: ${c.client}`].filter(Boolean).join(" · ");
     if (document.activeElement !== $("#c-papers", v)) $("#c-papers", v).value = c.papers || "";
-    const today = new Date().toISOString().slice(0, 10);
+    $("#c-remind", v).value = c.remind_days;
+    const today = new Date().toLocaleDateString("en-CA"); // local date, as YYYY-MM-DD
     const nextH = hearings.find((h) => h.date >= today);
     const tl = $("#c-hearings", v); tl.replaceChildren();
     if (!hearings.length) tl.append(el("li", {}, el("span", { class: "hint" }, "No hearings yet.")));
@@ -271,6 +300,11 @@ async function viewCase(id) {
     const d = $("#h-date", v).value; if (!d) return;
     try { await api(`/api/cases/${id}/hearings`, { method: "POST", body: { date: d } }); $("#h-date", v).value = ""; await load(); } catch (e) { alertInline($("#c-run", v), e.message); }
   };
+  $("#c-remind", v).onchange = async (e) => {
+    try { await api(`/api/cases/${id}/reminder`, { method: "PUT", body: { days: Number(e.target.value) } }); }
+    catch (err) { alertInline($("#c-run", v), err.message); }
+  };
+  $("#c-file", v).onchange = async (e) => { const f = e.target.files[0]; if (f) await readPapers(f, $("#c-papers", v), $("#c-papers-note", v)); };
   $("#c-papers-save", v).onclick = async () => {
     await api(`/api/cases/${id}/papers`, { method: "PUT", body: { papers: $("#c-papers", v).value } });
     $("#c-papers-note", v).textContent = "Saved"; setTimeout(() => { $("#c-papers-note", v).textContent = ""; }, 1500);
@@ -329,6 +363,11 @@ async function viewResults() {
       el("p", { class: "hint" }, `${m.runs} prompts made of two headnote questions from one judgment.`));
   }
   $("#r-retr", v).append(bars(d.retrieval, "recall10", (x) => x.toFixed(3)));
+  if (d.ner) {
+    const rows = [["All", d.ner.overall], ...Object.entries(d.ner.types)].filter(([, m]) => m.support >= 40)
+      .map(([k, m]) => ({ setup: ENTITY_TITLES[k] || k, f1: m.f1, n: m.support }));
+    $("#r-ner", v).append(bars(rows, "f1", (x) => x.toFixed(3), (r) => `· ${r.n} in test`));
+  } else $("#r-ner", v).append(el("p", { class: "hint" }, "Not measured yet."));
 }
 
 // ------------------------------------------------------------------ judgment drawer
@@ -346,6 +385,12 @@ async function openJudgment(jid) {
     el("p", { class: "hint" }, [j.citations[0], j.court, j.year, j.outcome].filter(Boolean).join(" · ")),
     j.summary ? el("p", { class: "md" }, j.summary) : null,
     el("h4", {}, "Provisions applied"), list(j.provisions_applied, "None recorded."),
+    el("h4", {}, "Points for determination"), list(j.points || [], "None found."),
+    el("h4", {}, "Principles the court states"), list(j.principles || [], "None found."),
+    el("h4", {}, "Named entities found in the text"),
+    Object.keys(j.entities || {}).length ? el("div", {}, Object.entries(j.entities).map(([type, items]) =>
+      el("div", { class: "ents" }, el("div", { class: "hint" }, ENTITY_TITLES[type] || type),
+        items.map((x) => el("span", { class: "pill", title: x.context }, x.role && x.role !== "other" ? `${x.text} (${x.role})` : x.text))))) : el("p", { class: "hint" }, "Not extracted for this judgment."),
     el("h4", {}, "Arguments of each side"),
     el("div", { class: "cols2" },
       el("div", {}, el("div", { class: "hint" }, "Appellant"), (args.appellant || []).slice(0, 6).map((a) => el("div", { class: "arg" }, a.slice(0, 420))), (args.appellant || []).length ? null : el("p", { class: "hint" }, "None found.")),
