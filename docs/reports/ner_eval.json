@@ -1,0 +1,187 @@
+{
+  "model": "FacebookAI/roberta-base",
+  "dataset": "zenodo 21671415 (SCP)",
+  "epochs": 4,
+  "seed": 1,
+  "chunks": {
+    "train": 5307,
+    "valid": 1514,
+    "test": 1391
+  },
+  "valid": {
+    "overall": {
+      "precision": 0.776,
+      "recall": 0.864,
+      "f1": 0.817,
+      "support": 4934
+    },
+    "types": {
+      "APPEALED_COURT": {
+        "precision": 0.645,
+        "recall": 0.841,
+        "f1": 0.73,
+        "support": 82
+      },
+      "CASE_CITED": {
+        "precision": 0.814,
+        "recall": 0.836,
+        "f1": 0.825,
+        "support": 451
+      },
+      "CASE_NUMBER": {
+        "precision": 0.809,
+        "recall": 0.97,
+        "f1": 0.882,
+        "support": 197
+      },
+      "COURT_CITED": {
+        "precision": 0.31,
+        "recall": 0.441,
+        "f1": 0.364,
+        "support": 59
+      },
+      "DATE": {
+        "precision": 0.958,
+        "recall": 0.996,
+        "f1": 0.976,
+        "support": 687
+      },
+      "FIR_NUMBER": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 5
+      },
+      "LEGAL_REF": {
+        "precision": 0.678,
+        "recall": 0.836,
+        "f1": 0.748,
+        "support": 967
+      },
+      "LOCATION": {
+        "precision": 0.662,
+        "recall": 0.731,
+        "f1": 0.695,
+        "support": 346
+      },
+      "LOWER_CASE_NUMBER": {
+        "precision": 0.655,
+        "recall": 0.689,
+        "f1": 0.671,
+        "support": 135
+      },
+      "MONEY": {
+        "precision": 0.92,
+        "recall": 0.976,
+        "f1": 0.947,
+        "support": 82
+      },
+      "ORG": {
+        "precision": 0.767,
+        "recall": 0.873,
+        "f1": 0.817,
+        "support": 1021
+      },
+      "PERSON": {
+        "precision": 0.886,
+        "recall": 0.896,
+        "f1": 0.891,
+        "support": 846
+      },
+      "RESPONDENT": {
+        "precision": 0.457,
+        "recall": 0.571,
+        "f1": 0.508,
+        "support": 56
+      }
+    }
+  },
+  "test": {
+    "overall": {
+      "precision": 0.753,
+      "recall": 0.846,
+      "f1": 0.796,
+      "support": 4355
+    },
+    "types": {
+      "APPEALED_COURT": {
+        "precision": 0.591,
+        "recall": 0.829,
+        "f1": 0.69,
+        "support": 82
+      },
+      "CASE_CITED": {
+        "precision": 0.849,
+        "recall": 0.814,
+        "f1": 0.831,
+        "support": 463
+      },
+      "CASE_NUMBER": {
+        "precision": 0.688,
+        "recall": 0.927,
+        "f1": 0.79,
+        "support": 262
+      },
+      "COURT_CITED": {
+        "precision": 0.274,
+        "recall": 0.317,
+        "f1": 0.294,
+        "support": 63
+      },
+      "DATE": {
+        "precision": 0.931,
+        "recall": 0.994,
+        "f1": 0.962,
+        "support": 642
+      },
+      "FIR_NUMBER": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 6
+      },
+      "LEGAL_REF": {
+        "precision": 0.736,
+        "recall": 0.848,
+        "f1": 0.788,
+        "support": 835
+      },
+      "LOCATION": {
+        "precision": 0.593,
+        "recall": 0.714,
+        "f1": 0.648,
+        "support": 269
+      },
+      "LOWER_CASE_NUMBER": {
+        "precision": 0.547,
+        "recall": 0.705,
+        "f1": 0.616,
+        "support": 149
+      },
+      "MONEY": {
+        "precision": 0.886,
+        "recall": 0.953,
+        "f1": 0.918,
+        "support": 106
+      },
+      "ORG": {
+        "precision": 0.606,
+        "recall": 0.785,
+        "f1": 0.684,
+        "support": 372
+      },
+      "PERSON": {
+        "precision": 0.846,
+        "recall": 0.893,
+        "f1": 0.869,
+        "support": 1020
+      },
+      "RESPONDENT": {
+        "precision": 0.384,
+        "recall": 0.326,
+        "f1": 0.352,
+        "support": 86
+      }
+    }
+  }
+}

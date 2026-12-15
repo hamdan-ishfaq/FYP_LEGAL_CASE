@@ -1,232 +1,330 @@
 # Software Requirements Specification
 
-**System:** FST Case-Preparation Assistant: an on-premise legal analysis tool for Federal Service Tribunal practice, using a knowledge graph and distributed recursive language models.
-**Version:** 1.3 · 2026-12-13 (deep research mode and search plan, FR-46, FR-47; target deployment at the client: master and worker nodes with failover, mobile app, lawyer isolation, data classes, encryption; 1.2: browser app and its security requirements added; 1.1, 2026-12-11: router revised, structured RLM, Layer 2 MVP, judgment structure)
+## Revision History
 
-Related: [Literature Review](LITERATURE_REVIEW.md) · [System Design](SDS.md) · [Test Plan](TEST_PLAN.md) · [Decisions](DECISIONS.md) · [Implementation Plan](IMPLEMENTATION_PLAN.md)
-
----
+| Name | Date | Reason for changes | Version |
+|---|---|---|---|
+| Project team | 2026-09 | First draft | 1.0 |
+| Project team | 2026-12-11 | Router revised, structured RLM, case workflow, judgment structure | 1.1 |
+| Project team | 2026-12-12 | Browser app and its security requirements | 1.2 |
+| Project team | 2026-12-13 | Target deployment, deep research mode and search plan | 1.3 |
+| Project team | 2026-12-14 | Restructured to the SEECS template; named-entity extraction and entity links (FR-48, FR-49); points and principles; upload, reminders, claim check; status updated | 1.4 |
+| Project team | 2026-12-15 | Master and standby failover built and rehearsed on two laptops (FR-42, NFR-19) | 1.5 |
 
 ## 1. Introduction
 
 ### 1.1 Purpose
-This document states what the system must do and how well. It is the reference for the design (SDS) and for the tests (Test Plan), which trace back to the requirement IDs below.
+This document states what the **FST Case-Preparation Assistant**, version 1.4 (mid-term), must do and how well. It covers the whole system: the corpus and knowledge graph, retrieval and reasoning, the case workflow, the worker cluster and the application. The design (SDS) and the tests (Test Plan) trace back to the requirement numbers given here.
 
-### 1.2 Scope
-Lawyers preparing Federal Service Tribunal (FST) appeals spend much of their time finding the governing provisions, locating comparable judgments, anticipating the department's arguments and tracking what the bench directed at each hearing. The system does this research for them, offline, with every statement tied to a judgment or statute section they can check. Its parts are:
+### 1.2 Document Conventions
+- Functional requirements are numbered **FR-n** and non-functional ones **NFR-n** (the template's REQ-n). Numbers are stable across versions, so a number is never reused.
+- **Priority:** M must (the system does not meet its purpose without it), S should, C could. Each requirement carries its own priority.
+- **Status:** *Done* (built and tested), *Partly* (the gap is stated), *FYDP-II* (designed, not built).
+- D-n refers to an entry in the decision record (`docs/DECISIONS.md`).
 
-- a corpus of FST judgments, the Constitution of Pakistan and the service statutes, linked into a knowledge graph;
-- a question-answering pipeline that routes simple questions to a single model call and complex ones to a recursive language model (RLM);
-- a job queue that spreads RLM sub-calls across laptops on the office network;
-- a multi-user web application with private matters, uploaded case papers, hearing notes and reminders.
+### 1.3 Intended Audience and Reading Suggestions
 
-Out of scope: courts other than the FST, filing documents with the Tribunal, Urdu-language judgments, and any use of the internet at runtime.
+| Reader | Read |
+|---|---|
+| Evaluation committee | Sections 1, 2, 4 and the status column; Appendix B |
+| Advisors | All, especially 4 and 5 |
+| Developers | 3, 4, 5, then the SDS |
+| Lawyers | 2.2, 2.3 and the stimulus/response sequences in section 4 |
 
-### 1.3 Definitions
+### 1.4 Product Scope
+Lawyers preparing appeals before the Federal Service Tribunal (FST) of Pakistan spend much of their time finding the governing provisions, locating comparable judgments, anticipating the department's arguments and keeping track of what the bench asked at the last hearing. The system does this research for them on their own computers, with no internet, and ties every statement to a judgment or statute section they can open. It serves small firms first.
+
+Out of scope: courts other than the FST (their judgments are used only as precedents), filing documents with the Tribunal, Urdu-language judgments, and any use of the internet while the system runs.
+
+### 1.5 References
+1. FYDP proposal, "Secure, Offline AI System for Legal Research & Workflow Support in Judicial Environments", SEECS, NUST.
+2. A. Zhang, T. Kraska and O. Khattab, *Recursive Language Models*, arXiv:2512.24601, 2025.
+3. D. Wang, *Reproducing Recursive Language Models*, arXiv:2603.02615, 2026.
+4. *Annotated Pakistan Supreme Court Civil Appeal Judgments Dataset for Legal Named Entity Recognition*, Zenodo, record 21671415, CC BY 4.0.
+5. Project documents: System Design Specification 1.4, Test Plan, Literature Review, Decisions (`docs/`).
+
+## 2. Overall Description
+
+### 2.1 Product Perspective
+A new, self-contained system installed on the lawyers' own machines; it replaces manual search of law reports and notes kept in diaries. No cloud service is used. One laptop, the **hub**, runs the application and holds all case data. Other laptops, **workers**, only add model capacity.
+
+![Figure: Context diagram](figures/context.png)
+
+**Target deployment at a client** (FYDP-II): a small cluster on the office network with a master node that serves the app and holds the encrypted case store, a standby that takes over if it fails, workers that run the model on the public corpus only, and lawyers connecting by phone or browser over office Wi-Fi or VPN.
+
+### 2.2 Product Functions
+- Build a corpus of judgments and statutes and a knowledge graph linking them.
+- Split each judgment into sections; find each side's arguments, the points for determination, the principles stated and how cited cases were treated.
+- Extract named entities from the judgment text and link them into the graph.
+- Answer a lawyer's question, with case papers, as a brief whose every claim cites a source.
+- Track the lawyer's cases, hearings and the judge's remarks; remind them before a hearing; generate an analysis of the remarks.
+- Share model calls among trusted laptops on the office network.
+
+### 2.3 User Classes and Characteristics
+
+| User class | Characteristics and needs | Importance |
+|---|---|---|
+| Lawyer | Daily user; knows service law, not computing. Asks questions, uploads papers, records hearings, checks sources. | Primary |
+| Administrator (hub owner) | Occasional; sets up the hub, adds and removes worker laptops, rebuilds the corpus. In a small firm, one of the lawyers. | Secondary |
+| Examiner / researcher | Reproduces the evaluation from the repository. | Secondary |
+
+### 2.4 Operating Environment
+- Hub and workers: laptops with Linux or Windows 11, Python 3.11 or later. Reference machine: Intel i5 (13th generation), 16 GB RAM, NVIDIA RTX 4050 with 6 GB.
+- Model runtime: llama.cpp `llama-server`, a pinned build (D-002). Models: Qwen3-8B (4-bit) and Qwen3-Embedding-0.6B.
+- Storage: SQLite files. Network: one LAN; no internet at run time.
+- Client: a current web browser on the hub.
+
+### 2.5 Design and Implementation Constraints
+- C1: Fully offline at run time; no email, messaging or cloud APIs.
+- C2: Statute text comes from official sources, with the edition recorded.
+- C3: The same open-weight model on every node.
+- C4: The chat model must fit a 6 GB GPU.
+- C5: Judgments are collected only within the terms of their sources; client case files never enter the public corpus.
+
+### 2.6 User Documentation
+`README.md` (installation and commands), `docs/DEMO.md` (starting the whole system and a demonstration script), a recorded walk-through (`docs/demo/mvp_demo.mp4`), and hints in the application itself.
+
+### 2.7 Assumptions and Dependencies
+- Judgments are supplied by the project's collection step as SQLite databases.
+- All nodes are on one local network, and the hub can open one inbound port.
+- Named-entity extraction depends on the annotated dataset of reference 4 (Supreme Court judgments); its accuracy on other courts is assumed similar but measured only against structured record fields.
+- The lawyer checks every brief against its sources; the system assists and does not decide.
+
+## 3. External Interface Requirements
+
+### 3.1 User Interfaces
+A browser application with four pages, reached from a side bar: **Research**, **My cases**, **Cluster**, **Results**. A cited judgment opens in a side panel. Long model work runs in the background with its progress shown, and the page stays usable. Errors are shown next to the control that caused them, in plain words. The interface must work without any outside resource (fonts are bundled), be usable with the keyboard, and label every input. Screen images are in SDS section 6.
+
+### 3.2 Hardware Interfaces
+An NVIDIA GPU with at least 6 GB for the chat model on the hub (a 4 GB card can serve as a worker with partial offload); the CPU for embeddings; a wired or Wi-Fi network interface for workers. No other devices.
+
+### 3.3 Software Interfaces
+
+| Component | Version | Used for |
+|---|---|---|
+| llama.cpp `llama-server` | b12588 | Chat completions constrained to a JSON schema; embeddings (OpenAI-style HTTP) |
+| SQLite with FTS5 | bundled | Corpus, entities, structure, cases, device registry |
+| PyMuPDF | 1.24 or later | Reading statute PDFs and uploaded PDF papers |
+| NetworkX | 3 or later | The knowledge graph in memory |
+| PyTorch and Transformers | 2.9 / 4.50 or later | Training and running the entity model (build time only) |
+| FastAPI and Uvicorn | current | Web application and hub API |
+
+### 3.4 Communications Interfaces
+- Browser to application: HTTP on 127.0.0.1:8501 only; JSON bodies; requests from other origins or host names are refused.
+- Worker to hub: HTTP with JSON on one port (8000), each request carrying the device's token; the worker connects outwards. TLS is FYDP-II (NFR-17).
+- Application to model server: HTTP on the same laptop (ports 8080 and 8081).
+
+## 4. System Features
+
+### 4.1 Corpus and knowledge graph
+
+#### 4.1.1 Description and Priority
+High. Turns the collected judgments and official statute texts into clean, linked records that everything else reads.
+
+#### 4.1.2 Stimulus/Response Sequences
+The administrator runs the build command → the system reads the case databases and statute PDFs, checks and repairs each record, writes the corpus and the graph edges, and prints a quality report of what was kept, dropped and repaired.
+
+#### 4.1.3 Functional Requirements
+
+| ID | Requirement | Pri. | Status |
+|---|---|---|---|
+| FR-1 | Import judgments, keeping only those with judgment text, and report rows dropped with reasons. | M | Done |
+| FR-2 | Group the citations of one judgment into a single judgment record. | M | Done |
+| FR-3 | Detect judgments whose text is truncated, and exclude them from any statement about outcomes. | M | Done |
+| FR-4 | Extract the operative order (ruling) of each complete judgment. | M | Done |
+| FR-5 | Parse the Constitution and each service statute into units with number, title and amendment footnotes, recording the edition. | M | Done |
+| FR-6 | Map each free-text law reference to a canonical act and unit, and list those that cannot be mapped. | M | Done |
+| FR-7 | Build a graph whose edges each record the field or extraction they came from. | M | Done |
+| FR-8 | Rebuild deterministically: the same sources give the same content hash. | M | Done |
+| FR-9 | Produce a data-quality report on every build. | S | Done |
+| FR-34 | Record each provision's amendment history and which sets of rules replaced others, from the official texts. | M | Done |
+
+### 4.2 Judgment structure and named entities
+
+#### 4.2.1 Description and Priority
+High (proposal objectives 2 and 3). Each judgment is split into parts, its arguments and treatment of earlier cases are labelled, and the people, organisations, places, numbers and legal references in its text are extracted by a model trained for Pakistani judgments.
+
+#### 4.2.2 Stimulus/Response Sequences
+The administrator runs the structure and entity commands after a build → the system writes, for every judgment, its sections, arguments, points, principles, treatments and entities, each with the sentence it came from. The lawyer opens a cited judgment → the panel shows them.
+
+#### 4.2.3 Functional Requirements
+
+| ID | Requirement | Pri. | Status |
+|---|---|---|---|
+| FR-38 | Record each judgment's sections (facts, arguments, reasons, decision), each side's arguments, the points for determination, the principles the court states, and for every case cited whether it was followed, distinguished, not followed or cited by counsel, keeping the sentence behind each label (D-013). | M | Done (rule-based) |
+| FR-48 | Extract named entities (parties, respondents, people, organisations, places, case numbers, courts, legal references, cases cited, dates, amounts, FIR numbers) from every judgment with a trained model, keeping the context sentence, and report precision, recall and F1 on held-out annotated judgments (D-014). | M | Done: F1 0.80 on Supreme Court test judgments; not yet hand-checked on tribunal text |
+| FR-49 | Add the entities to the knowledge graph as nodes and edges distinct from those of structured fields, show them with each judgment, and use them in ranking only as far as measurement shows a gain. | M | Done: nodes, edges and display; ranking does not use them, since measurement showed no gain |
+
+### 4.3 Retrieval and cited answers
+
+#### 4.3.1 Description and Priority
+High. The lawyer's main function: a question, optionally with case papers, gives a brief with sources.
+
+#### 4.3.2 Stimulus/Response Sequences
+1. The lawyer types a question (numbering its parts if several), optionally pastes or uploads papers, and presses Research.
+2. The system chooses a route, retrieves, calls the model and removes claims whose sources were not retrieved.
+3. The brief appears with its sources; each cited judgment shows how later judgments treated it, and opens with its graph links, arguments and entities.
+4. If nothing retrieved supports an answer, the system says so.
+
+#### 4.3.3 Functional Requirements
+
+| ID | Requirement | Pri. | Status |
+|---|---|---|---|
+| FR-10 | Retrieve statute units and judgment passages by keyword, embedding and graph search, alone or combined. | M | Done |
+| FR-11 | Produce a brief of six sections (relevant law, similar cases, opposing arguments, arguments in favour, checklist, procedure) in which every claim lists its sources. | M | Done |
+| FR-12 | Remove any claim whose cited sources were not retrieved. | M | Done |
+| FR-13 | Check that each cited source supports its claim; remove unsupported claims and mark partly supported ones. | M | Partly: offered as "Check each claim"; its accuracy is not yet measured |
+| FR-14 | Say so when nothing relevant is found, instead of answering from general knowledge. | M | Done |
+| FR-15 | Route each question to the pipeline measured best for it: one call, a split into parts, or the structured RLM for long papers (D-010). | M | Done |
+| FR-35 | For each cited judgment, state the version of each provision it applied, later changes with dates, and later judgments applying the new wording. | M | Done |
+| FR-36 | Answer a multi-part question part by part as separate jobs, then join the answers, keeping any part the join leaves out. | M | Done |
+| FR-37 | For long case papers, read every part in separate calls, search each issue raised, and write the brief from the digest (structured RLM, D-012). | S | Done |
+| FR-16 | Run a free-form recursive language model with the question and papers as variables and retrieval tools (D-007). | C | Done, not used by the router (it measured below one call) |
+| FR-17 | Store the trace of each free-form run: turns, code, tool calls, sub-call answers. | C | Done |
+| FR-18 | Stop a run that exceeds its step, call or time budget and mark the brief incomplete. | S | Done |
+| FR-28 | Show the brief with each source openable. | M | Done |
+| FR-46 | Offer a deep research mode that reads the whole file, screens more sources, checks claims and votes. | S | FYDP-II (built as an experiment) |
+| FR-47 | Improve search for provisions the question does not name: reranker, co-citation, adapted embeddings. | S | FYDP-II |
+
+### 4.4 Cases, hearings and reminders
+
+#### 4.4.1 Description and Priority
+High (proposal objective 5).
+
+#### 4.4.2 Stimulus/Response Sequences
+1. The lawyer adds a case, its papers (typed or uploaded) and the next hearing date.
+2. From the chosen number of days before the hearing, the app shows a reminder.
+3. After the hearing the lawyer enters the judge's remarks and the next date, then presses Generate analysis → the system researches the remarks and saves a cited document with the case.
+
+#### 4.4.3 Functional Requirements
+
+| ID | Requirement | Pri. | Status |
+|---|---|---|---|
+| FR-27 | Accept PDF, DOCX and text uploads of case papers and extract their text on the laptop, with OCR for scans. | M | Partly: no OCR; a scan is reported as having no text |
+| FR-30 | Record for each hearing its date, the judge's remarks, the bench, the directions by type and the lawyer's assessment. | M | Partly: date and remarks |
+| FR-31 | Let the lawyer set how many days before a hearing the reminder appears, per case. | M | Done |
+| FR-32 | Run research for each research-type direction when the cluster is idle. | S | FYDP-II |
+| FR-33 | Show the reminder in the app when due, with notes and finished research. | M | Partly: the reminder and a link to the case |
+| FR-39 | Generate an analysis document from the judge's remarks: remarks verbatim, cited brief, next date, sources. | M | Done |
+
+### 4.5 Shared model capacity (cluster)
+
+#### 4.5.1 Description and Priority
+High (proposal objective 4). Several laptops take independent model calls from one queue.
+
+#### 4.5.2 Stimulus/Response Sequences
+The administrator adds a device and gets a token → the laptop starts its worker with it → jobs run on it; if it goes silent or is revoked, its jobs return to the queue.
+
+#### 4.5.3 Functional Requirements
+
+| ID | Requirement | Pri. | Status |
+|---|---|---|---|
+| FR-19 | Queue every sub-call as a job any connected node can claim. | M | Done |
+| FR-20 | Return a job to the queue when its node stops sending heartbeats; fail it after a set number of attempts. | M | Done |
+| FR-21 | Add a worker from the interface with a one-time pairing code. | S | FYDP-II (command line with a token today) |
+| FR-22 | Refuse jobs to a worker whose model or corpus differs from the hub's. | M | Done for the model (file name); workers hold no corpus |
+| FR-23 | Show each worker's status and jobs on a cluster page. | S | Done |
+| FR-24 | Run interactive questions before background jobs. | S | Done |
+| FR-41 | Give each node one role: master or worker. | M | Partly: hub and workers |
+| FR-42 | Elect a new master if the master fails, using a copy of the case store. | S | Built on two laptops; etcd login and TLS FYDP-II |
+
+### 4.6 Users and access
+
+#### 4.6.1 Description and Priority
+High for a shared office; FYDP-II. The mid-term system serves one user on the hub.
+
+#### 4.6.2 Stimulus/Response Sequences
+A lawyer signs in on a phone or browser → sees only their own cases and those shared with them.
+
+#### 4.6.3 Functional Requirements
+
+| ID | Requirement | Pri. | Status |
+|---|---|---|---|
+| FR-25 | Authenticate users with administrator and lawyer roles. | M | FYDP-II |
+| FR-26 | Restrict every case, document and run to its owner and those it is shared with, in the data layer. | M | FYDP-II |
+| FR-29 | Keep an audit log of sign-ins, uploads and runs. | S | FYDP-II |
+| FR-40 | Provide a browser app with Research, Cases, Cluster and Results pages; long calls run as background tasks. | M | Done |
+| FR-43 | Provide a mobile app for cases, hearings, analyses and research. | S | FYDP-II |
+| FR-44 | Keep public data (judgments, statutes) apart from a case's internal data, which never answers another user's question. | M | Partly: separate stores |
+| FR-45 | Let a user sign out a device, and the administrator disable a user at once. | M | FYDP-II |
+
+## 5. Other Nonfunctional Requirements
+
+### 5.1 Performance Requirements
+
+| ID | Requirement | Measured on the reference laptop |
+|---|---|---|
+| NFR-3 | Graph-augmented retrieval beats keyword-only retrieval and a popularity control on the leave-one-out set. | Met: recall@10 0.677 to 0.685 against 0.239 |
+| NFR-4 | Adding a worker reduces the mean time per long run. | To be measured on two laptops |
+| NFR-6 | The default model is the best tested candidate that fits 6 GB. | Qwen3-8B Q4_K_M |
+
+Correctness takes priority over speed. A single question takes about 50 to 60 seconds and a long case file about 95 to 140 seconds; there is no hard time limit beyond the run budget.
+
+### 5.2 Safety Requirements
+The output is research help, not legal advice. Every claim must show its source (NFR-1); unsupported claims are removed or marked; a changed law is flagged with its date; if nothing supports an answer the system must say so.
+
+| ID | Requirement |
+|---|---|
+| NFR-1 | No citation in a brief points outside the corpus (target 100%). |
+| NFR-2 | The share of claims not supported by their source is lower than for the model alone. |
+
+### 5.3 Security Requirements
+
+| ID | Requirement | Status |
+|---|---|---|
+| NFR-7 | No private data leaves the hub except the text of one job sent to a trusted worker, which stores none of it. | Done |
+| NFR-8 | A user cannot reach another user's case through any endpoint. | FYDP-II |
+| NFR-9 | Model-written code runs in a separate process without network or file access, with limits. | Done |
+| NFR-10 | Text in uploaded papers cannot change which data the tools reach. | Done |
+| NFR-16 | The app listens only on 127.0.0.1, checks host and origin, sends a strict Content-Security-Policy, loads nothing from outside and shows model output as text only. | Done |
+| NFR-17 | Every connection between machines uses TLS from the organisation's own certificate authority. | FYDP-II |
+| NFR-18 | The case store, its copy and backups are encrypted; workers hold no case data at rest. | FYDP-II |
+
+### 5.4 Software Quality Attributes
+
+| ID | Attribute | Requirement |
+|---|---|---|
+| NFR-5 | Modifiability | Changing the model changes only configuration. |
+| NFR-11 | Reliability | Losing a worker does not lose the run. |
+| NFR-12 | Reproducibility | Every reported figure is regenerated by one documented command. |
+| NFR-13 | Usability | Adding a worker takes at most two steps. |
+| NFR-14 | Portability | The system runs with no internet connection. |
+| NFR-15 | Maintainability | Code passes lint and unit tests on every push. |
+| NFR-19 | Availability | After the master fails, service resumes on the standby within 60 seconds. Measured on two laptops: 16 to 18 seconds after a crash, about 1 second after a clean stop; the demonstration is not yet repeated at client scale. |
+
+### 5.5 Business Rules
+- Only the lawyer who owns a case, and those it is shared with, may see it; the administrator has no access by default.
+- Only devices added by the administrator may take jobs.
+- A judgment's own text is never altered; labels and entities are stored apart with their evidence.
+- A published judgment may enter the public corpus; a client's papers never do.
+
+## 6. Other Requirements
+- **Database:** SQLite; the corpus and derived stores are rebuilt by command and need no backup; the case store must be backed up.
+- **Legal:** statutes keep their edition and source; the annotated entity dataset is used under CC BY 4.0 with attribution.
+- **Internationalisation:** English only; Urdu is out of scope.
+
+## Appendix A: Glossary
 
 | Term | Meaning |
 |---|---|
-| FST | Federal Service Tribunal, established under Article 212 of the Constitution and the Service Tribunals Act 1973 |
-| Judgment | A reported FST decision in the corpus |
-| Statute unit | One Article, section or rule of a statute |
-| Matter | A lawyer's own case being prepared |
-| Brief | The system's answer: relevant law, similar cases, likely opposing arguments, arguments in favour, preparation checklist |
-| RLM | Recursive Language Model (Zhang, Kraska, Khattab, 2025): a root model that works through a REPL and issues sub-calls to the model |
-| Hub | The laptop running the web app, database, queue and scheduler |
-| Worker | A laptop that runs the model and takes sub-calls from the hub's queue |
-| Master | In the target deployment, the node that currently acts as the hub: serves the app, holds the case store, runs retrieval and routing. Any master-eligible node can take this role |
-| Split route | Divides the *question*: a question with several parts is answered part by part (one job per part), then the parts are joined into one brief |
-| Structured RLM | Divides the *case file*: a file too long for one call is read part by part (one job per part of the file), the issues found are searched, then one brief is written. Both create parallel jobs, but on different inputs; they can be used together |
-| Public data | Published judgments and statute text: usable in every user's research |
-| Internal data | A matter's papers, notes, hearing remarks and analyses: visible only to the matter's owner and those it is shared with |
+| FST | Federal Service Tribunal (Article 212 of the Constitution; Service Tribunals Act 1973) |
+| Statute unit | One Article, section or rule |
+| Brief | The system's cited answer |
+| Knowledge graph | Judgments, provisions, people, organisations and so on as nodes, and the links between them |
+| NER | Named-entity recognition: finding names, numbers and references in text |
+| RAG | Retrieval-augmented generation: the model answers from retrieved text |
+| RLM | Recursive language model: a long input is handled through many smaller calls |
+| Hub, worker | The laptop with the app and data; a laptop that only runs the model |
+| Split route | Divides a question with several parts |
+| Structured RLM | Divides a case file too long for one call |
+| F1 | Harmonic mean of precision and recall |
 
-### 1.4 References
-Zhang et al., *Recursive Language Models*, arXiv:2512.24601; Wang, *Reproducing Recursive Language Models*, arXiv:2603.02615; full list in the Literature Review.
+## Appendix B: To Be Determined List
 
----
-
-## 2. Overall description
-
-### 2.1 Product perspective
-A self-contained system installed on the lawyers' own machines. No cloud service is used. The hub laptop holds all private data. Worker laptops only add model capacity.
-
-**Target deployment at the client (for example, the National Savings legal wing).** The organisation runs a small cluster on its office network:
-- **Master node:** serves the app, holds the encrypted case store, runs graph RAG retrieval and the router, and puts model calls on the queue.
-- **Worker nodes:** run the model and take jobs from the queue. They keep a copy of the public corpus but no case data.
-- **Standby master:** a worker that also holds an encrypted, continuously updated copy of the case store and takes over if the master fails.
-- **Lawyers:** use a mobile app (or a browser) on the office Wi-Fi or through the office VPN; phones hold no case files.
-
-### 2.2 Users
-
-| User | Needs |
-|---|---|
-| Lawyer | Ask questions about a matter, upload case papers, record hearings, receive reminders, read and check the sources behind every answer; from a phone or a browser; see only their own matters and those shared with them |
-| Administrator | Create and disable user accounts, add and remove nodes, update the corpus, back up data; does not see matter content unless a matter is shared with them |
-| Examiner / researcher | Reproduce the evaluation results from the repository |
-
-### 2.3 Operating environment
-- Hub and workers: Windows 11 laptops. Reference hardware: Intel i5 13th gen, 16 GB RAM, NVIDIA RTX 4050 with 6 GB VRAM.
-- Lawyers use a current web browser on any machine on the same local network, or (target) the mobile app on the office Wi-Fi or office VPN.
-- Model runtime: llama.cpp `llama-server` (D-002).
-
-### 2.4 Constraints
-- C1: Fully offline at runtime; no email, messaging or cloud APIs.
-- C2: Only FST judgments; statute text from official sources, with the edition recorded.
-- C3: One open-weight model family on every node, pinned by file hash.
-- C4: The model must fit a 6 GB GPU with partial CPU offload.
-
-### 2.5 Assumptions
-- Judgments are supplied by the project's scraping and enrichment step in the existing CSV/SQLite format.
-- All nodes are on one local network, and the hub can open one inbound port.
-
----
-
-## 3. Functional requirements
-
-Priority: **M** must (needed for the system to meet its purpose), **S** should, **C** could. "Phase" refers to the Implementation Plan.
-
-### 3.1 Corpus and knowledge graph
-
-| ID | Requirement | Priority | Phase |
-|---|---|---|---|
-| FR-1 | Import judgments from the cleaned dataset, keeping only those with judgment text and enrichment fields, and report rows dropped with reasons. | M | 1 |
-| FR-2 | Group the different citations of one judgment into a single judgment record. | M | 1 |
-| FR-3 | Detect judgments whose text is truncated, and exclude them from any statement about outcomes. | M | 1 |
-| FR-4 | Extract the operative order (ruling) of each complete judgment. | M | 1 |
-| FR-5 | Parse the Constitution and each service statute into units (Article, section, rule) with number, title and amendment footnotes, and record the edition used. | M | 1 |
-| FR-6 | Map every free-text law reference in a judgment to a canonical act and unit, and list any that cannot be mapped. | M | 1 |
-| FR-7 | Build a graph whose edges (applies, cites, decided by, has outcome, tagged, part of) each record the source field they came from. | M | 2 |
-| FR-8 | Rebuild the corpus deterministically: the same sources produce the same content hash. | M | 1 |
-| FR-9 | Produce a data-quality report on every build. | S | 1 |
-
-### 3.2 Retrieval and answering
-
-| ID | Requirement | Priority | Phase |
-|---|---|---|---|
-| FR-10 | Retrieve statute units and judgment passages for a question by keyword, embedding and graph search, alone or combined. | M | 2 |
-| FR-11 | Produce a brief with six sections, where every claim lists the sources it rests on. | M | 4 |
-| FR-12 | Remove any claim whose cited sources were not retrieved, or do not exist in the corpus. | M | 4, 6 |
-| FR-13 | Check that each cited passage supports its claim; remove unsupported claims and mark partly supported ones. | M | 6 |
-| FR-14 | Say so when nothing relevant is found, instead of answering from general knowledge. | M | 6 |
-| FR-15 | Route each question to the pipeline measured best for it: a single call for single questions, the split route for multi-part questions, the RLM only where it has been shown to beat the single call (D-006, revised by D-010). | M | 5 |
-| FR-16 | Run the RLM root model with the question and case papers held as REPL variables, with retrieval tools and sub-calls available (D-007). | M | 5 |
-| FR-17 | Store the full trace of each run: route, root turns, executed code, tool calls, sub-call prompts and answers. | M | 5 |
-| FR-18 | Stop a run that exceeds its step, sub-call, token or time budget, and mark the partial brief as incomplete. | S | 5 |
-| FR-34 | Record the amendment history of every statute unit (what changed, by which instrument, on which date) and which sets of rules replaced others, from the official texts. | M | 1 |
-| FR-35 | For each judgment cited in a brief, state which version of each provision it applied (by decision date), every later change with its date, and the later judgments that applied the new wording, or that none has; the model's view of whether the change would alter the result is shown labelled as opinion, not authority. | M | 4 |
-| FR-36 | Answer a multi-part question part by part: retrieve and answer each part as its own queued job, then join the answers in one call whose claims are checked against every part's sources, and keep any part the join leaves out (D-010). | M | 5 |
-| FR-37 | For long case papers, read every part of the papers in queued sub-calls, search for each issue they raise, and write the brief from the digest and the sources found (structured RLM, D-012). | S | 5 |
-| FR-38 | For every judgment, record its sections (facts, arguments, reasons, decision), each side's arguments, and for every case it cites whether the court followed, distinguished or did not follow it, or which side's counsel cited it, keeping the sentence each label comes from (D-013). | M | 2 |
-| FR-39 | Generate a case analysis document from the judge's remarks at a hearing: the remarks verbatim, a cited brief on the points raised, the next hearing date, and the list of sources. | M | 9 |
-| FR-40 | Provide a browser app on the lawyer's laptop with four pages: Research (question, optional case papers, route, cited brief with its sources and each cited judgment's graph links, arguments and treatment), Cases (hearings, remarks, analysis), Cluster (devices and jobs by worker) and Results. Long model calls run as background tasks the page polls. | M | 8 |
-| FR-46 | Offer a deep research mode for questions that can wait (hours, not seconds): read the whole case file, screen a wide pool of candidate sources, reason before writing, check every claim against its source, and repeat screening to keep only stable choices. Each step can be switched on alone, and every model call is a queued job shared by all connected workers. | S | FYDP-II |
-| FR-47 | Improve search for provisions the question does not name: rerank candidates with a small local reranker model, add provisions that tribunal judgments of the same kind cite together (from the graph), and adapt the embedding model to FST judgments, all offline. | S | FYDP-II |
-
-### 3.3 Distributed execution
-
-| ID | Requirement | Priority | Phase |
-|---|---|---|---|
-| FR-19 | Queue every sub-call as a job that any connected node can claim. | M | 7 |
-| FR-20 | Return a job to the queue when its node stops sending heartbeats, and fail it after a set number of attempts. | M | 7 |
-| FR-21 | Add a worker laptop from the web interface with a one-time pairing code, with no command-line steps. | M | 7 |
-| FR-22 | Refuse jobs on a worker whose model hash or corpus version differs from the hub's, and update its corpus copy from the hub. | M | 7 |
-| FR-23 | Show each worker's status, current job and throughput on a cluster page. | S | 7 |
-| FR-24 | Run interactive questions before background research jobs. | S | 7 |
-| FR-41 | Give each node one role: the master serves the app, holds the case store, runs retrieval and routing; workers run model jobs only. Every node keeps a copy of the public corpus at the same version. | M | 7 |
-| FR-42 | Elect one master among the master-eligible nodes over the office network, with no internet. If the master stops responding, a standby with a current copy of the case store takes over, and clients and workers reconnect to it without being reconfigured. | S | 7 |
-
-### 3.4 Users, matters and documents
-
-| ID | Requirement | Priority | Phase |
-|---|---|---|---|
-| FR-25 | Authenticate users, with administrator and lawyer roles. | M | 8 |
-| FR-26 | Restrict every matter, document, note, run and reminder to its owner (and anyone the owner shares it with), enforced in the data-access layer. | M | 8 |
-| FR-27 | Accept PDF, DOCX and image uploads of case papers, and extract their text offline (with OCR for scans). | M | 8 |
-| FR-28 | Show the brief with each source openable at the cited paragraph or section. | M | 8 |
-| FR-29 | Keep an audit log of logins, uploads and runs. | S | 8 |
-| FR-43 | Provide a mobile app in which a lawyer signs in, sees their own matters, hearings and analysis documents, runs research and records hearing remarks. | S | 8 |
-| FR-44 | Keep two classes of data apart. Public data (published judgments, statutes) is used in everyone's research. Internal data of a matter (papers, notes, remarks, analyses, research runs) is used only in that matter, for its owner and those it is shared with, and never to answer another user's question. When a matter ends, its internal data stays internal; only the judgment, once published, enters the public corpus. | M | 8 |
-| FR-45 | Let a user see and sign out their active devices, and let the administrator disable a user or a device at once. | M | 8 |
-
-### 3.5 Hearing notes and reminders
-
-| ID | Requirement | Priority | Phase |
-|---|---|---|---|
-| FR-30 | Record, for each hearing, the date, next date, bench, the directions given (with a type), the judge's remarks, and the lawyer's own assessment. | M | 9 |
-| FR-31 | Let the lawyer set how many days before a hearing the reminder appears, per matter. | M | 9 |
-| FR-32 | Turn each research-type direction into a background run that executes when the cluster is idle. | M | 9 |
-| FR-33 | Show the reminder in the app on the due day, with the directions, the lawyer's notes and the finished research attached; raise unfinished research to normal priority. | M | 9 |
-
----
-
-## 4. Non-functional requirements
-
-| ID | Category | Requirement | How it is measured |
-|---|---|---|---|
-| NFR-1 | Correctness | No citation in a brief points at a judgment or statute unit outside the corpus. | Citation existence rate on the gold sets: target 100% |
-| NFR-2 | Correctness | The share of claims not supported by their cited source is lower for the full system than for the baseline. | Unsupported-claim rate, baseline vs RLM + verification (H1) |
-| NFR-3 | Retrieval | Graph-augmented retrieval beats keyword-only retrieval and a popularity control on the leave-one-out set at full corpus size. | Recall@k, nDCG@10 (H1) |
-| NFR-4 | Scalability | Adding a worker laptop reduces mean time per RLM run on the same question set. | Speed-up from 1 to 2 nodes, with a one-node two-slot control (H2) |
-| NFR-5 | Portability of the model | Swapping the model for a larger one changes only configuration. | Same pipeline run with a larger model (H3) |
-| NFR-6 | Model choice | The default model is the best of the tested candidates that fit 6 GB VRAM. | Model and quantization sweep (H4) |
-| NFR-7 | Privacy | No private data leaves the hub except the text of a single job sent to a worker; workers store none of it. | Inspection test of worker storage after jobs |
-| NFR-8 | Isolation | A user cannot read, search or run against another user's matter through any endpoint. | Automated access tests on every endpoint |
-| NFR-9 | Security | Model-written REPL code runs in a separate process with no network or file access and with time and output limits. | Sandbox escape tests |
-| NFR-10 | Robustness | Uploaded text cannot change which data the tools can reach. | Prompt-injection test documents |
-| NFR-11 | Reliability | Losing a worker mid-run does not lose the run. | Disconnect test during a run |
-| NFR-12 | Reproducibility | Every reported metric can be regenerated with one documented command from the repository. | Commands listed in each report |
-| NFR-13 | Usability | Adding a worker takes at most two steps in the interface. | Usability walkthrough |
-| NFR-14 | Offline | The system runs with the network cable unplugged from the internet (LAN only). | Offline end-to-end test |
-| NFR-15 | Maintainability | Code passes lint and unit tests on every push. | CI status |
-| NFR-16 | Security | The browser app listens only on 127.0.0.1, answers only to its own host name (no DNS rebinding), accepts state-changing requests only as JSON from its own origin, sends a strict Content-Security-Policy with frame and sniffing protections, loads no outside resources, and shows model output only as text. | `tests/test_webapp.py`; header review |
-| NFR-17 | Encryption in transit | Every connection (app, mobile app, master to worker, replication) uses TLS with a certificate from the organisation's own offline certificate authority. | Packet capture shows no plain-text traffic |
-| NFR-18 | Encryption at rest | The case store, its standby copy and every backup are encrypted; nodes that are not master-eligible hold no case data at rest; phones keep no case files after sign-out. | Inspection of each node's disk and of the phone after sign-out |
-| NFR-19 | Availability | After the master fails, service resumes on the standby within 60 seconds and loses at most the last few seconds of edits. | Failover test: power off the master during use |
-
-Latency is not a requirement beyond completing within the run budget: correctness takes priority over speed (C4).
-
----
-
-## 5. Use cases
-
-**UC-1 Ask about a matter.** The lawyer opens a matter, types a question and submits. The system routes the question, runs retrieval and the model, verifies the citations and shows the brief with sources and the run trace. *Covers FR-10 to FR-18, FR-28.*
-
-**UC-2 Upload case papers.** The lawyer uploads the appeal, the impugned order and the inquiry report. The system extracts the text and makes it available to questions on that matter only. *FR-26, FR-27.*
-
-**UC-3 Record a hearing.** After a hearing, the lawyer fills the hearing form, including the bench's directions and their own assessment, and sets the reminder lead time. The system queues background research for research-type directions. *FR-30 to FR-32.*
-
-**UC-4 Receive a reminder.** On the due day, the reminder appears with the directions and finished research. *FR-33.*
-
-**UC-5 Add a worker.** The administrator opens Cluster → Add worker and gets a pairing code. On the new laptop, the installer asks for the hub address and code. The worker checks its model and corpus versions and starts taking jobs. *FR-21 to FR-23.*
-
-**UC-6 Update the corpus.** The administrator imports a new batch of judgments and rebuilds the corpus. Workers update automatically before taking new jobs. *FR-1 to FR-9, FR-22.*
-
----
-
-## 6. Requirement status at mid-term (2026-12-11)
-
-Measured results are in `reports/mideval_status.md`; each report gives the command that reproduces it.
-
-| Requirement | Status |
-|---|---|
-| FR-1 to FR-9, FR-34 | Implemented and tested: 24,113 judgments (FST 2,176, referred 1,907, Supreme Court 20,030), 473 statute units, 453 amendments; quality report on every build |
-| FR-10 | Implemented and measured: BM25, dense (Qwen3-Embedding-0.6B), fusion and graph; 2,000-query leave-one-out evaluation (`reports/retrieval_tuning.md`) |
-| FR-11, FR-12, FR-35 | Implemented; measured live on 100 random FST judgments and 100 long case files |
-| FR-13, FR-14 | Not yet: the passage-level support check (verifier) is FYDP-II work; FR-12's source check is in place |
-| FR-15, FR-36 | Implemented and tested (router, split route); measured on multi-part questions from FST headnotes |
-| FR-16 to FR-18 | Implemented (free-form RLM); kept behind a flag after measuring below the single call (D-010) |
-| FR-37 | Implemented and measured on 100 long case files (D-012) |
-| FR-38 | Implemented (rule-based, D-013): 98% of FST citations located; arguments found in 1,665 of 2,176 FST judgments |
-| FR-19, FR-20, FR-24 | Implemented and tested: job queue with leases, retries, priorities; hub over HTTP with trusted devices; reassignment when a device leaves |
-| FR-21, FR-23 | Partly: devices are added with a token from the command line (not yet a pairing code in the interface); the app's Cluster tab lists devices and which worker ran each job |
-| FR-22 | Not yet: workers are expected to run the same model files (fetched from the same pinned list) |
-| FR-25, FR-26, FR-29 | Not yet: the app runs for one user on the hub (`127.0.0.1`); designed in SDS 1.4, 2.5 and 5 |
-| FR-46, FR-47 | FYDP-II. Deep research mode built as an experiment (`fstlegal/rlm/deep.py`) and measured step by step on 30 long case files: more model time on the 8B model did not raise recall (`reports/deep_research.md`), so better search (FR-47) comes first; search ceiling measured: the top 48 candidates hold 0.79 of the correct provisions |
-| FR-41 to FR-45, NFR-17 to NFR-19 | Designed (SDS 1.4, 2.5, 5); FYDP-II. Today the hub already plays the master role and workers run model jobs only |
-| FR-27 | Partly: case papers as pasted text or .txt upload; PDF/DOCX/OCR not yet |
-| FR-28 | Implemented in the app: each source opens with its text; a cited judgment shows its graph links, arguments and later treatment |
-| FR-30, FR-39 | MVP implemented: hearings with dates and the judge's remarks, next and previous hearing per case, 7-day view, analysis document from the remarks (bench, directions types and lawyer's assessment fields not yet) |
-| FR-31 to FR-33 | Not yet: reminders and background research |
-| NFR-1, NFR-12, NFR-15 | In place (citation existence 100% in every run, documented commands, CI) |
-| NFR-3 | Met: graph-augmented retrieval beats keyword-only retrieval and the popularity control at full corpus size |
-| NFR-4, NFR-11 | Reassignment tested in code and in a one-laptop rehearsal through the hub; two-laptop measurement pending |
+| No. | Item | Needed for |
+|---|---|---|
+| TBD-1 | Speed-up measured on two laptops (NFR-4) | FYDP-II start |
+| TBD-2 | A lawyer's review of briefs; a second reviewer of the structure labels | Objective 6 |
+| TBD-3 | Entity accuracy on FST judgments by hand annotation (today: against record fields only) | FR-48 |
+| TBD-4 | OCR engine for scanned papers | FR-27 |
+| TBD-5 | Office authentication and certificate arrangement with the deploying office | FR-25, NFR-17 |

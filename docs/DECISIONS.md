@@ -245,3 +245,20 @@ Decisions that are expensive to change later. New entries go at the bottom. Past
 **Why not the others:** See the table; the LLM route remains the way to fill the gaps.
 **Consequences:** Coverage at first build: 98% of FST citations located in the text; arguments found in 1,665 of 2,176 FST judgments; a reasoning section in 841. The labels are not yet used by the brief pipeline (kept out of the 2026-12-10 evaluation runs so their results stay comparable).
 **Revisit if:** A labelled sample shows low precision, or the LLM is used to label what the rules miss.
+
+## D-014: Named entities from a trained token classifier, linked into the graph apart from the field edges
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context:** The committee noted that Objectives 2 and 3 name entity extraction and that the graph was built only from structured record fields. A public annotated set exists for Pakistani judgments (Zenodo 21671415, CC BY 4.0: 214 Supreme Court civil appeal judgments, 14 entity types).
+
+| Option | Good | Bad | Effort |
+|---|---|---|---|
+| Regular expressions and gazetteers | No training | Names of people and organisations are out of reach; nothing to report as accuracy | Low |
+| Indian legal NER model (OpenNyAI) | Ready made | Trained on Indian courts; no measure on ours without annotation; spaCy pipeline pinned to old versions | Medium |
+| Ask the 8B model | Any entity type | Days of GPU for 24k judgments; spans must be checked | High |
+| Fine-tune RoBERTa-base on the Pakistani set | Matches our courts; measured on the authors' held-out split; minutes on the laptop GPU | Trained on Supreme Court text; other courts unmeasured | Low |
+
+**Decision:** `fstlegal/corpus/ner.py`: fine-tune RoBERTa-base, report exact-span precision, recall and F1 on the held-out judgments (`docs/reports/ner_eval.json`), extract every judgment into `data/build/entities.db` with the sentence of each entity, and add edges REFERS_TO, CITES_TEXT, MENTIONS_ORG, HAS_RESPONDENT and HAS_COUNSEL to the graph. These are never merged with APPLIES or CITES. Retrieval uses them only as far as the leave-one-out evaluation shows a gain (`--entities`, `FSTLEGAL_ENTITIES`).
+**Why:** The only option that is both trained on Pakistani judgments and measurable.
+**Consequences:** torch and transformers are needed at build time only, in their own environment (`.venv-ner`). The application reads the SQLite result and needs neither.
+**Revisit if:** A hand-annotated FST sample shows much lower accuracy than the Supreme Court test split.

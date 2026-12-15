@@ -1,7 +1,7 @@
 # Test Plan
 
 **System:** FST Case-Preparation Assistant
-**Version:** 1.2 · 2026-12-13 (browser app tests; 1.1, 2026-12-11: mid-term update)
+**Version:** 1.4 · 2026-12-15 (failover tests TC-61 and TC-67; 1.3, 2026-12-14: named entities, points and principles, upload, reminders, model check; 1.2: browser app tests; 1.1, 2026-12-11: mid-term update)
 
 Requirements: [SRS](SRS.md) · Design: [SDS](SDS.md)
 
@@ -19,7 +19,7 @@ Requirements: [SRS](SRS.md) · Design: [SDS](SDS.md)
 
 CI (`.github/workflows/ci.yml`) runs lint, builds the corpus from the committed sources and runs all tests not marked `model`. A change is merged only with CI passing.
 
-**Environment:** reference laptop (i5-13th gen, 16 GB RAM, RTX 4050 6 GB, Windows 11), Python 3.11+, pinned runtime in `config/runtime.toml`. CI runs on Ubuntu with Python 3.12.
+**Environment:** reference laptop (i5-13th gen, 16 GB RAM, RTX 4050 6 GB, Linux), Python 3.11+, pinned runtime in `config/runtime.toml`. CI runs on Ubuntu with Python 3.12.
 
 ---
 
@@ -110,8 +110,14 @@ Status: **Pass** (automated and passing), **Planned** (designed, phase not built
 | TC-58 | FR-15, FR-37 | The router's RLM route runs the structured RLM with the case papers and reports the parts read and issues found | Pass: `test_router.py` |
 | TC-59 | FR-26, FR-44, NFR-8 | Planned (FYDP-II): for every endpoint, lawyer B gets 403 on lawyer A's matter; B's research never cites A's papers; a sharee gains access, and loses it when the share is removed; the admin sees no matter content unless shared | — |
 | TC-60 | FR-25, FR-45 | Planned: wrong password locks the account after N tries; a signed-out or revoked device's token is refused at once | — |
-| TC-61 | FR-42, NFR-19 | Planned: power off the master during use; the standby serves within 60 s with the case store intact up to the last seconds; workers and phones reconnect without changes | — |
+| TC-61 | FR-42, NFR-19 | Kill the master during use; the standby serves within 60 s with the case store intact up to the last copy; workers reconnect without changes | Pass, run by hand on two laptops (15 December): crash 16 to 18 s, clean stop 1 s, worker followed both moves; phones are FYDP-II |
 | TC-62 | NFR-17, NFR-18 | Planned: packet capture on the LAN shows only TLS; worker disks hold no case data; the phone holds no case files after sign-out | — |
+
+| TC-63 | FR-48 | Annotated text is read in chunks and unknown labels dropped; spans and exact-match scores are correct; tagged spans become entities with roles and graph links; windows cover every word | Pass: `test_ner.py` |
+| TC-64 | FR-38 | Points and principles are taken only from the court's own sentences | Pass: `test_structure.py` |
+| TC-65 | FR-27 | PDF, DOCX and text are read; other types, broken files and scans without text are refused with a message | Pass: `test_workflow.py` |
+| TC-66 | FR-31, FR-33 | A reminder appears only within the case's lead time | Pass: `test_workflow.py` |
+| TC-67 | FR-42, NFR-19 | Only one node wins the election; a standby takes over when the lease runs out; a master that cannot reach etcd stops after 70% of the lease; a node without a copy never takes over; a master address outside the cluster is never used; the standby copies only changed files and needs the admin token; the app exits when its supervisor dies | Pass: `test_ha.py` |
 
 ---
 
@@ -140,6 +146,8 @@ Status: **Pass** (automated and passing), **Planned** (designed, phase not built
 Every result is saved with the corpus hash, model hash and command that produced it.
 
 ### 3.3 Results so far
+
+Named entities (FR-48): exact-span precision, recall and F1 per type on the held-out judgments of the annotated set, `python -m fstlegal.corpus.ner train` → [reports/ner_eval.json](reports/ner_eval.json). Effect of entity edges on retrieval (FR-49): `python -m fstlegal.eval.retrieval_eval --modes bm25+graph --entities refers,orgs`.
 
 All mid-term results, with the command for each, are collected in [reports/mideval_status.md](reports/mideval_status.md). Retrieval (E1, 2,000 queries from 606 judgments): recall@10 BM25 0.240, dense 0.209, hybrid 0.239, BM25 + graph 0.677, hybrid + graph 0.685, popularity control 0.550 ([reports/retrieval_tuning.md](reports/retrieval_tuning.md)).
 
@@ -211,3 +219,5 @@ All mid-term results, with the command for each, are collected in [reports/midev
 | NFR-16 | TC-55, TC-56 |
 | FR-41 to FR-45 | TC-59, TC-60, TC-61 |
 | NFR-17, NFR-18, NFR-19 | TC-61, TC-62 |
+| FR-48, FR-49 | TC-63 |
+| FR-27, FR-31, FR-33 | TC-65, TC-66 |

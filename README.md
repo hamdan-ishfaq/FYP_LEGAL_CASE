@@ -6,14 +6,18 @@ An on-premise legal research tool for Federal Service Tribunal (Pakistan) practi
 
 | Document | Contents |
 |---|---|
+| [docs/MASTER_HANDOFF.md](docs/MASTER_HANDOFF.md) | The whole project in one document: design, method, results, how to rebuild and run it, plan |
 | [docs/SRS.md](docs/SRS.md) | Requirements (FR/NFR) and use cases |
 | [docs/LITERATURE_REVIEW.md](docs/LITERATURE_REVIEW.md) | Related work and the gap this project addresses |
 | [docs/SDS.md](docs/SDS.md) | Architecture, data design, components, interfaces |
 | [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | Test cases, evaluation and traceability matrix |
 | [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | Phase-by-phase build plan |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture decisions and the options compared |
+| [docs/HA.md](docs/HA.md) | Master and standby failover with etcd on two laptops |
 | [docs/reports/](docs/reports/) | Corpus quality and evaluation results |
 | [DATASET.md](DATASET.md) | Full dataset documentation: FST, Referred Precedents and Supreme Court collections |
+
+**To restart everything for a demo:** `scripts/demo.sh --hub`, see [docs/DEMO.md](docs/DEMO.md).
 
 ## Setup
 
@@ -80,6 +84,8 @@ Settings (environment): `FSTLEGAL_RETRIEVAL` (default `bm25+graph`; `hybrid+grap
 jobs, `FSTLEGAL_LOCAL_WORKERS` (default 1).
 
 ## Adding a worker laptop
+
+For two laptops that fail over to each other (etcd), see [docs/HA.md](docs/HA.md).
 
 The hub laptop runs the questions; other laptops on the same network take sub-calls.
 Only devices you add are trusted, and each has its own secret token.

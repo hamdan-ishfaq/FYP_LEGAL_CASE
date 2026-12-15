@@ -1,0 +1,68 @@
+{
+  "corpus_hash": "03b653c2b0ee1c7a52db385b6b664b89a0f32939309835c26ac3db9c40da2530",
+  "queries": 2000,
+  "rows": [
+    {
+      "setup": "record links only",
+      "signals": [],
+      "recall10": 0.6768373015873016,
+      "metrics": {
+        "recall@1": 0.20952420634920635,
+        "recall@3": 0.4348378968253968,
+        "recall@5": 0.5492125,
+        "recall@10": 0.6768373015873016,
+        "ndcg@10": 0.4922607125985894,
+        "mrr": 0.4978579365079365
+      }
+    },
+    {
+      "setup": "+ references in text",
+      "signals": [
+        "refers"
+      ],
+      "recall10": 0.6604210317460317,
+      "metrics": {
+        "recall@1": 0.20105694444444444,
+        "recall@3": 0.4159551587301587,
+        "recall@5": 0.5309375,
+        "recall@10": 0.6604210317460317,
+        "ndcg@10": 0.4755365614740094,
+        "mrr": 0.4791228174603175
+      }
+    },
+    {
+      "setup": "+ departments",
+      "signals": [
+        "orgs"
+      ],
+      "recall10": 0.6772456349206349,
+      "metrics": {
+        "recall@1": 0.210828373015873,
+        "recall@3": 0.43601170634920633,
+        "recall@5": 0.5507132936507937,
+        "recall@10": 0.6772456349206349,
+        "ndcg@10": 0.4921118226211864,
+        "mrr": 0.49805376984126987
+      }
+    },
+    {
+      "setup": "+ both",
+      "signals": [
+        "refers",
+        "orgs"
+      ],
+      "recall10": 0.6655797619047619,
+      "metrics": {
+        "recall@1": 0.2020236111111111,
+        "recall@3": 0.4164551587301587,
+        "recall@5": 0.5359916666666666,
+        "recall@10": 0.6655797619047619,
+        "ndcg@10": 0.4778060579205724,
+        "mrr": 0.481135119047619
+      }
+    }
+  ],
+  "verdict": "Entity links did not improve search here, so ranking uses the record links. The entities are used for reading and browsing judgments.",
+  "note": "2,000 leave-one-out queries, BM25 plus graph; the answer key is the provisions in the record fields. Entity links did not improve search here, so ranking uses the record links. The entities are used for reading and browsing judgments.",
+  "adopted": []
+}
